@@ -39,15 +39,25 @@ std::unique_ptr<WiFiClient> newClient();
 void sign(HTTPClient &http, const String &body);
 
 /**
- * Announces the device. Idempotent.
- *
- * `claimToken` is the code the user read in the app and typed into the setup
- * page. When it is present the server binds this device to their household
- * immediately and `claimedOut` comes back true -- which is the whole point of
- * moving the code in this direction: nothing has to be handed back over a
- * network that is about to disappear.
+ * Announces the device. Idempotent: the same serial with the same key is a
+ * no-op. A serial the server knows under a different key is refused
+ * (`conflict`) -- that is what stops anyone else from claiming to be this
+ * device -- and the device says so instead of retrying quietly.
  */
-bool registerDevice(const String &claimToken, String &pairingCodeOut, bool &claimedOut);
+struct Registration {
+  bool ok = false;
+  bool conflict = false;  // known to the server under another key
+  bool claimed = false;   // already in a household (a reboot, not a new device)
+  String pairingCode;
+};
+Registration registerDevice();
+
+/**
+ * Tells the server about a factory reset, signed, so it forgets the
+ * household. True once that is done -- or when there is nothing to forget,
+ * because the server never knew this device.
+ */
+bool reportReset(String &pairingCodeOut);
 
 bool checkClaimed(bool &claimedOut);
 

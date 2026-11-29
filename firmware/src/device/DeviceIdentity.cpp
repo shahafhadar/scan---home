@@ -99,8 +99,16 @@ void setRegistered(bool value) {
 }
 
 void factoryReset() {
-  prefs.clear();
+  // Not prefs.clear(): the key stays (see the header). The pairing code goes,
+  // so the next owner gets a fresh one on the setup page.
+  prefs.remove("pairing");
+  prefs.remove("registered");
+  prefs.putBool("reset", true);
   prefs.end();
 }
+
+bool resetPending() { return prefs.getBool("reset", false); }
+
+void clearResetPending() { prefs.remove("reset"); }
 
 }  // namespace DeviceIdentity
