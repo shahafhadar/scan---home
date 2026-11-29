@@ -55,4 +55,5 @@ next-env.d.ts
 /firmware/src/local_config.h.bak
 /firmware/.pio/
 /firmware/.venv-pio/
+/firmware/.venv-tools/
 /firmware/.test-build/

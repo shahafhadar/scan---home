@@ -1,0 +1,50 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const rpc = vi.fn();
+vi.mock("@/lib/supabase/client", () => ({ supabaseBrowser: () => ({ rpc }) }));
+const { PairPanel } = await import("./PairPanel");
+const { Pair } = await import("@/app/pair/[code]/Pair");
+
+let result: { ok: boolean; error?: string; replayed_scans?: number };
+
+beforeEach(() => {
+  result = { ok: true, replayed_scans: 0 };
+  rpc.mockReset().mockImplementation(() => Promise.resolve({ data: result, error: null }));
+});
+afterEach(() => cleanup());
+
+describe("PairPanel", () => {
+  it("adds a device by the code typed from its card", async () => {
+    const onPaired = vi.fn();
+    render(<PairPanel onPaired={onPaired} />);
+    fireEvent.change(screen.getByLabelText("הקוד מהכרטיס"), { target: { value: "abcd-efgh-jklm" } });
+    fireEvent.click(screen.getByRole("button", { name: "הוספה" }));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith("claim_device_by_card", { p_code: "abcd-efgh-jklm" }));
+    await waitFor(() => expect(onPaired).toHaveBeenCalled());
+  });
+
+  it("says why when the code is refused", async () => {
+    result = { ok: false, error: "הקוד לא מוכר" };
+    render(<PairPanel />);
+    fireEvent.change(screen.getByLabelText("הקוד מהכרטיס"), { target: { value: "WRNG-WRNG-WRNG" } });
+    fireEvent.click(screen.getByRole("button", { name: "הוספה" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("הקוד לא מוכר");
+  });
+
+  it("does nothing with an empty code", () => {
+    render(<PairPanel />);
+    fireEvent.click(screen.getByRole("button", { name: "הוספה" }));
+    expect(rpc).not.toHaveBeenCalled();
+  });
+});
+
+describe("the page the card's QR opens", () => {
+  it("asks before adding, rather than adding on arrival", async () => {
+    render(<Pair code="ABCD-EFGH-JKLM" />);
+    expect(rpc).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "הוספה לבית שלי" }));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith("claim_device_by_card", { p_code: "ABCD-EFGH-JKLM" }));
+    expect(await screen.findByText("הסורק נוסף ✓")).toBeTruthy();
+  });
+});

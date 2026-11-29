@@ -41,9 +41,6 @@ void tick();
 /** True once, when the user submits the form. */
 bool consumeSubmission(String &ssid, String &password);
 
-/** The code the user copied out of the app, empty if they skipped it. */
-const String &claimToken();
-
 void setProgress(Progress progress, const String &detail = "");
 
 }  // namespace Provisioning

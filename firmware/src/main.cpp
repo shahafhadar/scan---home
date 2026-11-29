@@ -623,29 +623,55 @@ void loop() {
     case State::Registering: {
       if (!serverRetry.ready()) break;
 
-      String pairingCode;
-      bool claimedNow = false;
-      if (Uplink::registerDevice(Provisioning::claimToken(), pairingCode, claimedNow)) {
+      // After a factory reset, first have the server forget the household.
+      // Until it has, the device would come back paired to the old owner.
+      if (DeviceIdentity::resetPending()) {
+        String code;
+        if (!Uplink::reportReset(code)) {
+          serverRetry.failed();
+          Health::countError(Err::ServerUnreachable);
+          LOG_W("net", Err::ServerUnreachable, "could not report the reset, next in %us",
+                serverRetry.currentDelaySeconds());
+          Provisioning::setProgress(Provisioning::Progress::ServerFailed, "השרת לא זמין");
+          Feedback::setState(Feedback::State::Error);
+          break;
+        }
+        DeviceIdentity::clearResetPending();
+        if (code.length() > 0) DeviceIdentity::setPairingCode(code);
+        LOG_I("pair", "reset reported: the previous household is forgotten");
+      }
+
+      const Uplink::Registration reg = Uplink::registerDevice();
+      if (reg.ok) {
         serverRetry.succeeded();
         // Normally the code we proposed. If the server had to allocate a
         // different one, the setup page corrects itself on its next poll.
-        DeviceIdentity::setPairingCode(pairingCode);
+        DeviceIdentity::setPairingCode(reg.pairingCode);
         DeviceIdentity::setRegistered(true);
-        if (claimedNow) {
-          // The user typed the app's code into the setup page, so pairing
-          // already happened server side. There is nothing to wait for.
-          LOG_I("pair", "claimed during registration");
+        if (reg.claimed) {
+          // Already in a household: a reboot with the registration flag
+          // lost, not a new device. Nothing to wait for.
+          LOG_I("pair", "already paired");
           claimed = true;
-          Feedback::beepPaired();
           Feedback::setState(Feedback::State::Ready);
           Provisioning::setProgress(Provisioning::Progress::Paired);
           portalCloseAt = millis() + 8000;
           state = State::Ready;
           break;
         }
-        LOG_I("pair", "pairing code %s", pairingCode.c_str());
+        LOG_I("pair", "pairing code %s", reg.pairingCode.c_str());
         Provisioning::setProgress(Provisioning::Progress::WaitingToPair);
         state = State::WaitingToPair;
+      } else if (reg.conflict) {
+        // The server knows this serial under another key. Retrying will not
+        // change that; the owner releasing the device in the app will.
+        serverRetry.failed();
+        Health::countError(Err::ServerRejected);
+        LOG_E("net", Err::ServerRejected,
+              "this serial is registered with a different key; release the device in the app (next try in %us)",
+              serverRetry.currentDelaySeconds());
+        Provisioning::setProgress(Provisioning::Progress::ServerFailed, "המכשיר כבר רשום. שחררו אותו באפליקציה.");
+        Feedback::setState(Feedback::State::Error);
       } else {
         serverRetry.failed();
         Health::countError(Err::ServerUnreachable);

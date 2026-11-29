@@ -3,11 +3,12 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { Turnstile } from "@/components/Turnstile";
 import { turnstileSiteKey } from "@/lib/features";
+import { rememberNext } from "@/lib/next";
 import { supabaseBrowser, supabaseMailer } from "@/lib/supabase/client";
 
 type State = "idle" | "sending" | "sent" | "error" | "limited" | "captcha";
 
-export function EmailLogin() {
+export function EmailLogin({ next = "/" }: { next?: string }) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [state, setState] = useState<State>("idle");
@@ -25,6 +26,8 @@ export function EmailLogin() {
       return;
     }
     setState("sending");
+    // The link opens a fresh page; it picks this up on arrival (/auth/confirm).
+    rememberNext(next);
     const { error } = await supabaseMailer().auth.signInWithOtp({
       email,
       options: { emailRedirectTo: `${window.location.origin}/auth/callback`, captchaToken: captcha ?? undefined },
@@ -55,7 +58,8 @@ export function EmailLogin() {
     }
     // Success: the code is spent and we are navigating away. Keep the lock on
     // so a second submit cannot re-verify the consumed code.
-    router.replace("/");
+    rememberNext("/");
+    router.replace(next);
     router.refresh();
   };
 
