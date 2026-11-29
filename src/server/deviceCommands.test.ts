@@ -7,7 +7,7 @@
  * Driven by the fake device against a throwaway Postgres.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { FakeDevice, TEST_DATABASE_URL, asUser, commitAsUser, createUser, setupTestDb, teardownTestDb } from "./testing";
+import { FakeDevice, TEST_DATABASE_URL, asUser, commitAsUser, createUser, pairWithCard, setupTestDb, teardownTestDb } from "./testing";
 import { db } from "./db";
 
 describe.skipIf(!TEST_DATABASE_URL)("device commands", () => {
@@ -17,8 +17,7 @@ describe.skipIf(!TEST_DATABASE_URL)("device commands", () => {
   const setup = async () => {
     const { id: userId } = await createUser();
     const device = new FakeDevice();
-    await device.register();
-    await commitAsUser(userId, (q) => q(`SELECT public.adopt_device($1)`, [device.serial]));
+    await pairWithCard(device, userId);
     const { rows } = await db().query<{ id: string; household_id: string }>(
       `SELECT id, household_id FROM public.devices WHERE serial = $1`,
       [device.serial],

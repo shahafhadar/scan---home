@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { AdoptPanel } from "./AdoptPanel";
+import { PairPanel } from "./PairPanel";
 import { LocateButton } from "./LocateButton";
 
 type Device = {
@@ -48,7 +48,6 @@ const ago = (iso: string | null): string => {
 export function Devices() {
   const supabase = supabaseBrowser();
   const [devices, setDevices] = useState<Device[]>([]);
-  const [token, setToken] = useState<{ token: string; expires_at: string } | null>(null);
   const [code, setCode] = useState("");
   const [message, setMessage] = useState<string | null>(null);
 
@@ -63,12 +62,6 @@ export function Devices() {
     const timer = setInterval(load, 30_000);
     return () => clearInterval(timer);
   }, [load]);
-
-  const newToken = async () => {
-    const { data, error } = await supabase.rpc("create_claim_token");
-    if (error || !data?.[0]) setMessage("לא הצלחנו ליצור קוד. נסו שוב.");
-    else setToken(data[0]);
-  };
 
   const claimByCode = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -87,7 +80,8 @@ export function Devices() {
       <div className="rounded-2xl bg-surface border p-4 shadow-sm">
         <h2 className="font-bold mb-1">הוספת מכשיר</h2>
         <p className="text-sm text-muted mb-3">
-          חברו את הלוח לרשת הבית דרך עמוד ההגדרה שלו, והוא יופיע כאן אוטומטית. בפעם הראשונה כדאי ללכת לפי ההגדרה המודרכת.
+          חברו את הלוח לרשת הבית דרך עמוד ההגדרה שלו, ואז הוסיפו אותו עם הכרטיס שבקופסה. בפעם הראשונה כדאי ללכת לפי
+          ההגדרה המודרכת.
         </p>
         <Link
           href="/setup"
@@ -96,47 +90,37 @@ export function Devices() {
           הגדרה צעד אחר צעד
         </Link>
 
-        <AdoptPanel
-          onAdopted={() => {
-            setMessage("המכשיר נוסף");
+        <PairPanel
+          onPaired={(result) => {
+            setMessage(
+              result.replayed_scans ? `המכשיר נוסף, ו־${result.replayed_scans} סריקות נכנסו לרשימה` : "המכשיר נוסף",
+            );
             void load();
           }}
         />
 
         <details className="mt-4 text-sm">
-          <summary className="text-muted cursor-pointer select-none">דרכים נוספות (קוד ידני)</summary>
-          <div className="mt-3 flex flex-col gap-4">
-            <div>
-              <p className="text-muted mb-2">ללוח עם קושחה ישנה שמבקשת קוד בעמוד ההגדרה — צרו קוד והקלידו אותו שם:</p>
-              {token ? (
-                <div>
-                  <div dir="ltr" className="text-3xl font-mono tracking-[0.3em] text-center my-2">
-                    {token.token}
-                  </div>
-                  <p className="text-xs text-muted text-center">
-                    בתוקף עד {new Date(token.expires_at).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" })},
-                    לשימוש אחד
-                  </p>
-                </div>
-              ) : (
-                <button onClick={newToken} className="rounded-lg border px-4 py-2">
-                  צור קוד שיוך
-                </button>
-              )}
-            </div>
-            <div>
-              <p className="text-muted mb-2">הסורק מציג קוד משלו?</p>
-              <form onSubmit={claimByCode} className="flex gap-2">
-                <input
-                  dir="ltr"
-                  value={code}
-                  onChange={(e) => setCode(e.target.value)}
-                  placeholder="ABC234"
-                  className="flex-1 border rounded-lg px-3 py-1.5 bg-background font-mono"
-                />
-                <button className="rounded-lg border px-3">שיוך</button>
-              </form>
-            </div>
+          <summary className="text-muted cursor-pointer select-none">אין כרטיס?</summary>
+          <div className="mt-3">
+            <p className="text-muted mb-2">
+              הקלידו את הקוד בן שש האותיות שמופיע בדף ההגדרה של הסורק (כשהטלפון מחובר לרשת{" "}
+              <span dir="ltr">ScanCart-XXXX</span>):
+            </p>
+            <form onSubmit={claimByCode} className="flex gap-2">
+              <label htmlFor="device-code" className="sr-only">
+                הקוד מדף ההגדרה
+              </label>
+              <input
+                id="device-code"
+                dir="ltr"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                placeholder="ABC234"
+                autoCapitalize="characters"
+                className="flex-1 min-w-0 border rounded-lg px-3 py-1.5 bg-background font-mono text-base"
+              />
+              <button className="rounded-lg border px-3">שיוך</button>
+            </form>
           </div>
         </details>
         {message && <p className="mt-2 text-sm">{message}</p>}

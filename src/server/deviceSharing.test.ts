@@ -6,7 +6,7 @@
  * throughout. Runs against a throwaway Postgres.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { FakeDevice, TEST_DATABASE_URL, asUser, commitAsUser, createUser, setupTestDb, teardownTestDb } from "./testing";
+import { FakeDevice, TEST_DATABASE_URL, asUser, commitAsUser, createUser, pairWithCard, setupTestDb, teardownTestDb } from "./testing";
 import { db } from "./db";
 
 const email = (id: string) => `${id}@example.test`;
@@ -73,8 +73,7 @@ describe.skipIf(!TEST_DATABASE_URL)("household sharing", () => {
   it("releases a device only for an owner", async () => {
     const a = await createUser();
     const device = new FakeDevice();
-    await device.register();
-    await commitAsUser(a.id, (q) => q(`SELECT public.adopt_device($1)`, [device.serial]));
+    await pairWithCard(device, a.id);
     const deviceId = (await db().query<{ id: string }>(`SELECT id FROM public.devices WHERE serial = $1`, [device.serial])).rows[0]!.id;
 
     const stranger = await createUser();

@@ -26,14 +26,20 @@ export const useFirmwareKeyForTests = (pem: string | null): void => {
 /** One application slot (firmware/partitions.csv). Nothing bigger can install. */
 export const MAX_IMAGE_BYTES = 0x400000;
 
-/** ECDSA P-256 over SHA-256 of the image, DER-encoded: what the firmware checks. */
-export const verifyImage = (image: Buffer, signature: Buffer): boolean => {
+/**
+ * ECDSA P-256 over SHA-256 of the bytes, DER-encoded, against the owner's
+ * signing key. For an image this is exactly what the firmware checks; the
+ * same key also signs device cards (src/app/api/v1/devices/cards).
+ */
+export const verifyOwnerSignature = (data: Buffer, signature: Buffer): boolean => {
   try {
-    return verify("sha256", image, { key: publicKey, dsaEncoding: "der" }, signature);
+    return verify("sha256", data, { key: publicKey, dsaEncoding: "der" }, signature);
   } catch {
     return false;
   }
 };
+
+export const verifyImage = verifyOwnerSignature;
 
 export const sha256Hex = (data: Buffer): string => createHash("sha256").update(data).digest("hex");
 
