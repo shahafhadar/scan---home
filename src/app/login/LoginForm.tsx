@@ -9,7 +9,7 @@ const PHONE_INTRO = "כניסה עם קוד שנשלח אליך ב־SMS, בלי 
 
 const REMEMBER = "scan-home-login-mode";
 
-export function LoginForm() {
+export function LoginForm({ next = "/" }: { next?: string }) {
   const [mode, setMode] = useState<"phone" | "email">(smsEnabled ? "phone" : "email");
 
   // Whoever signed in with email last time should not have to switch back.
@@ -34,7 +34,7 @@ export function LoginForm() {
     return (
       <>
         <p className="text-sm text-muted mb-4">{EMAIL_INTRO}</p>
-        <EmailLogin />
+        <EmailLogin next={next} />
       </>
     );
   }
@@ -42,7 +42,7 @@ export function LoginForm() {
   return (
     <div className="flex flex-col gap-3">
       <p className="text-sm text-muted">{mode === "phone" ? PHONE_INTRO : EMAIL_INTRO}</p>
-      {mode === "phone" ? <PhoneLogin /> : <EmailLogin />}
+      {mode === "phone" ? <PhoneLogin next={next} /> : <EmailLogin next={next} />}
       <button type="button" onClick={() => choose(mode === "phone" ? "email" : "phone")} className="text-sm text-muted py-1">
         {mode === "phone" ? "כניסה עם מייל במקום" : "כניסה עם מספר טלפון"}
       </button>

@@ -1,7 +1,8 @@
 // @vitest-environment node
 /**
  * The whole customer path, in order, the way the prototype's `dev.sh journey`
- * walked it: sign up, get a pairing code, bring a device online with it, scan,
+ * walked it: sign up, bring a device online, pair it with the card from its
+ * box, scan,
  * teach the scanner a product, shop, go offline and catch up, and be refused
  * what should be refused. If this passes, the only untested part of a live run
  * is the hardware.
@@ -13,7 +14,9 @@ import {
   TEST_DATABASE_URL,
   asUser,
   commitAsUser,
+  claimByCard,
   createUser,
+  issueCard,
   setupTestDb,
   teardownTestDb,
 } from "./testing";
@@ -25,7 +28,7 @@ describe.skipIf(!TEST_DATABASE_URL)("customer journey", () => {
   afterAll(() => teardownTestDb());
 
   let user: Awaited<ReturnType<typeof createUser>>;
-  let token: string;
+  let card: string;
   const device = new FakeDevice();
   const madeUp = "9" + String(Date.now()).slice(-9) + "00";
   const pendingItems = () =>
@@ -38,15 +41,15 @@ describe.skipIf(!TEST_DATABASE_URL)("customer journey", () => {
     expect(await pendingItems()).toHaveLength(0);
   });
 
-  it("2. they ask the app for a pairing code", async () => {
-    const rows = await commitAsUser(user.id, (q) => q<{ token: string }>(`SELECT token FROM public.create_claim_token()`));
-    token = rows[0]!.token;
-    expect(token).toMatch(/^[A-Z2-9]{6}$/);
+  it("2. the device comes online, unpaired", async () => {
+    const reply = await device.register({ pairing_code: "JRNY22" });
+    expect(reply.body).toMatchObject({ claimed: false, status: "unclaimed" });
+    card = await issueCard(device.serial);
   });
 
-  it("3. the device comes online carrying that code and is paired on the spot", async () => {
-    const reply = await device.register({ claim_token: token, pairing_code: "JRNY22" });
-    expect(reply.body).toMatchObject({ claimed: true, status: "active" });
+  it("3. they scan the card from the box and it is theirs", async () => {
+    expect(await claimByCard(user.id, card, "מטבח")).toMatchObject({ ok: true });
+    expect((await device.call("GET /api/v1/devices/claim-status")).body).toMatchObject({ claimed: true });
   });
 
   it("4. it shows in their device list, and reports in", async () => {
@@ -123,9 +126,10 @@ describe.skipIf(!TEST_DATABASE_URL)("customer journey", () => {
     expect(reply.status).toBe(401);
   });
 
-  it("15. the pairing code cannot claim a second device", async () => {
-    const reply = await new FakeDevice().register({ claim_token: token });
-    expect(reply.body.status).toBe("unclaimed");
+  it("15. nobody can take the device by registering its serial with a new key", async () => {
+    const reply = await new FakeDevice(device.serial).register();
+    expect(reply.status).toBe(409);
+    expect((await device.call("GET /api/v1/devices/claim-status")).body).toMatchObject({ claimed: true });
   });
 
   it("16. another customer sees none of it", async () => {

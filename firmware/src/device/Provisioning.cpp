@@ -21,7 +21,6 @@ bool submitted = false;
 uint32_t submittedAt = 0;
 String pendingSsid;
 String pendingPassword;
-String claimTokenValue;
 
 Provisioning::Progress progress = Provisioning::Progress::WaitingForInput;
 String progressDetail;
@@ -156,8 +155,8 @@ void handleSave() {
   pendingSsid = ssid;
   pendingPassword = server.arg("password");
 
-  // No app code any more: the device registers itself and the app adopts it.
-  claimTokenValue = "";
+  // No code is typed here: the device registers itself, and the owner adds it
+  // in the app with the card from its box.
   submittedAt = millis();
   submitted = true;
   progress = Provisioning::Progress::Connecting;
@@ -376,8 +375,6 @@ bool consumeSubmission(String &ssid, String &password) {
   pendingPassword = "";
   return true;
 }
-
-const String &claimToken() { return claimTokenValue; }
 
 void setProgress(Progress next, const String &detail) {
   progress = next;

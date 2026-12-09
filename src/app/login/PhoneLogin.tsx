@@ -17,7 +17,7 @@ type Problem = "number" | "send" | "limited" | "wrong-code" | "unavailable" | "c
  * six digits. Supabase makes and checks the code; the text goes out through 019
  * (see /api/auth/send-sms).
  */
-export function PhoneLogin() {
+export function PhoneLogin({ next = "/" }: { next?: string }) {
   const router = useRouter();
   const [step, setStep] = useState<Step>("phone");
   const [input, setInput] = useState("");
@@ -98,7 +98,7 @@ export function PhoneLogin() {
     // mobile SMS autofill can fire a change moments later -- without this, a
     // second verify would hit the already-consumed code and show a false
     // "wrong code" error even though sign-in succeeded.
-    router.replace("/");
+    router.replace(next);
     router.refresh();
   };
 

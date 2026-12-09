@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { AdoptPanel } from "@/app/devices/AdoptPanel";
+import { PairPanel } from "@/app/devices/PairPanel";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { STEPS, type ScanRow, type Step, firstScanSince } from "./progress";
 
@@ -100,7 +100,9 @@ export function Setup() {
             <li>
               מחברים את הלוח לחשמל. הוא פותח רשת WiFi בשם <b dir="ltr">ScanCart-XXXX</b>.
               <br />
-              <span className="text-sm text-muted">לוח שכבר הוגדר פעם: מחזיקים את כפתור <b>BOOT</b> עשר שניות כדי לאפס.</span>
+              <span className="text-sm text-muted">
+                לוח שכבר הוגדר פעם: מחזיקים את כפתור <b>BOOT</b> עשר שניות כדי לאפס. הכרטיס שבקופסה ממשיך לעבוד גם אחרי איפוס.
+              </span>
             </li>
             <li>
               בטלפון מתחברים לרשת <b dir="ltr">ScanCart-XXXX</b>, ואז פותחים את דף ההגדרה בכפתור שמתחת.
@@ -116,8 +118,8 @@ export function Setup() {
           </p>
 
           <div className="mt-4">
-            <p className="text-sm text-muted mb-2">כשהלוח מתחבר הוא מופיע כאן — טאפ אחד והוא שלכם:</p>
-            <AdoptPanel onAdopted={() => go({ step: 1, scanSince: new Date().toISOString() })} />
+            <p className="font-medium mb-1">כשהלוח מחובר לרשת הבית — מוסיפים אותו:</p>
+            <PairPanel onPaired={() => go({ step: 1, scanSince: new Date().toISOString() })} />
           </div>
 
           <details className="mt-5 text-sm">

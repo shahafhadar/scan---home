@@ -170,25 +170,23 @@ void begin() {
   }
 }
 
-bool registerDevice(const String &claimToken, String &pairingCodeOut, bool &claimedOut) {
-  claimedOut = false;
+Registration registerDevice() {
+  Registration result;
   JsonDocument doc;
   doc["serial"] = DeviceIdentity::serial();
   doc["secret_hash"] = DeviceIdentity::secretHash();
   doc["firmware_version"] = FIRMWARE_VERSION;
   doc["pairing_code"] = DeviceIdentity::pairingCode();
-  if (claimToken.length() > 0) doc["claim_token"] = claimToken;
 
   String body;
   serializeJson(doc, body);
 
-  // Registration is the one unsigned call: the server has no key for this
-  // device yet. It is rate limited, and an unclaimed device can do nothing
-  // until a signed-in person types its pairing code.
+  // Registration is the one unsigned call: it can create a device, never
+  // change one. A serial the server already knows keeps its key.
   auto client = newClient();
   HTTPClient http;
   http.setTimeout(HTTP_TIMEOUT_MS);
-  if (!http.begin(*client, String(SCANCART_HOST) + "/api/v1/devices/register")) return false;
+  if (!http.begin(*client, String(SCANCART_HOST) + "/api/v1/devices/register")) return result;
   http.addHeader("Content-Type", "application/json");
 #ifdef SCANCART_BYPASS
   http.addHeader("x-vercel-protection-bypass", SCANCART_BYPASS);
@@ -197,23 +195,42 @@ bool registerDevice(const String &claimToken, String &pairingCodeOut, bool &clai
   String response;
   if (status > 0 && !readBounded(http, response)) {
     http.end();
-    return false;
+    return result;
   }
   http.end();
 
+  if (status == 409) {
+    result.conflict = true;
+    return result;
+  }
   if (status != 200 && status != 201) {
     LOG_E("net", Err::ServerUnreachable, "registration failed with status %d", status);
-    return false;
+    return result;
   }
 
   JsonDocument parsed;
-  if (deserializeJson(parsed, response)) return false;
+  if (deserializeJson(parsed, response)) return result;
 
   // Usually the code we proposed. If another device already had it, the
   // server allocated a different one and the setup page must correct itself.
-  pairingCodeOut = parsed["pairing_code"].as<String>();
-  claimedOut = parsed["claimed"].as<bool>() || parsed["status"].as<String>() == "active";
-  return pairingCodeOut.length() > 0;
+  result.pairingCode = parsed["pairing_code"].as<String>();
+  result.claimed = parsed["claimed"].as<bool>() || parsed["status"].as<String>() == "active";
+  result.ok = result.pairingCode.length() > 0;
+  return result;
+}
+
+bool reportReset(String &pairingCodeOut) {
+  String response;
+  const int status = request("POST", "/api/v1/devices/reset", "{}", response);
+  // 401: the server does not know this device (or not under this key), so
+  // there is no household to forget. Registration sorts out the rest.
+  if (status == 401) return true;
+  if (status != 200) return false;
+
+  JsonDocument doc;
+  if (deserializeJson(doc, response)) return false;
+  pairingCodeOut = doc["pairing_code"].as<String>();
+  return true;
 }
 
 bool checkClaimed(bool &claimedOut) {

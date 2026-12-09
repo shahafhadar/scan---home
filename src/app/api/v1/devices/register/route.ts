@@ -11,14 +11,17 @@ const registration = z.object({
   // The device invents its own code so it can show it on its setup page
   // before it has ever reached us. Used only as the fallback way to pair.
   pairing_code: z.string().length(6).regex(/^[A-Z2-9]+$/).optional(),
-  // Typed by the person into the device's setup page, straight from the app.
-  // When present the device is claimed on the spot.
-  claim_token: z.string().min(4).max(12).optional(),
+  // Older firmware may send this; it is no longer honoured (a token accepted
+  // on an unsigned call can be guessed from anywhere).
+  claim_token: z.string().max(12).optional(),
 });
 
 /**
- * The one unsigned call: the server holds no key for this device yet. An
- * unclaimed device can do nothing until a signed-in person pairs it.
+ * The one unsigned call: the server holds no key for this device yet. It can
+ * create a device, never change one -- a serial that is already known keeps
+ * its key, and a different one is refused (409) unless the owner opened a
+ * window for it. An unclaimed device can do nothing until someone pairs it
+ * with the card from its box.
  */
 export async function POST(request: Request): Promise<Response> {
   let body: unknown;
@@ -30,11 +33,19 @@ export async function POST(request: Request): Promise<Response> {
   const parsed = registration.safeParse(body);
   if (!parsed.success) return json({ error: "invalid registration" }, 400);
 
-  const { serial, secret_hash, firmware_version, pairing_code, claim_token } = parsed.data;
-  const row = await one<{ result: { pairing_code: string; status: string; claimed: boolean; created: boolean } }>(
-    `SELECT public.device_register($1, $2, $3, $4, $5) AS result`,
-    [serial, secret_hash, firmware_version ?? null, pairing_code ?? null, claim_token ?? null],
-  );
-  const { created, ...result } = row!.result;
-  return json(result, created ? 201 : 200);
+  const { serial, secret_hash, firmware_version, pairing_code } = parsed.data;
+  const row = await one<{
+    result: { pairing_code: string; status: string; claimed: boolean; created: boolean } | { error: "identity_conflict" };
+  }>(`SELECT public.device_register($1, $2, $3, $4) AS result`, [
+    serial,
+    secret_hash,
+    firmware_version ?? null,
+    pairing_code ?? null,
+  ]);
+  const result = row!.result;
+  if ("error" in result) {
+    return json({ error: "this serial is registered with a different key; release the device in the app first" }, 409);
+  }
+  const { created, ...reply } = result;
+  return json(reply, created ? 201 : 200);
 }

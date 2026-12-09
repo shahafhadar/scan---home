@@ -11,6 +11,7 @@ import { closeDb, db } from "./db";
 import { signPayload } from "./deviceAuth";
 
 import { POST as registerRoute } from "@/app/api/v1/devices/register/route";
+import { POST as resetRoute } from "@/app/api/v1/devices/reset/route";
 import { GET as claimStatusRoute } from "@/app/api/v1/devices/claim-status/route";
 import { POST as heartbeatRoute } from "@/app/api/v1/devices/heartbeat/route";
 import { POST as diagnosticsRoute } from "@/app/api/v1/devices/diagnostics/route";
@@ -123,6 +124,7 @@ const toReply = async (response: Response): Promise<Reply> => {
 
 const routes = {
   "GET /api/v1/devices/claim-status": claimStatusRoute,
+  "POST /api/v1/devices/reset": resetRoute,
   "POST /api/v1/devices/heartbeat": heartbeatRoute,
   "POST /api/v1/devices/diagnostics": diagnosticsRoute,
   "POST /api/v1/scans": scanRoute,
@@ -131,14 +133,16 @@ const routes = {
 
 /** A device that signs every request exactly the way the firmware does. */
 export class FakeDevice {
-  readonly serial = `SC-TEST-${randomBytes(4).toString("hex").toUpperCase()}`;
   secret = randomBytes(32).toString("hex");
+
+  /** Pass a serial to impersonate an existing device with a key of its own. */
+  constructor(readonly serial: string = `SC-TEST-${randomBytes(4).toString("hex").toUpperCase()}`) {}
 
   get secretHash(): string {
     return createHash("sha256").update(this.secret).digest("hex");
   }
 
-  async register(extra: { claim_token?: string; pairing_code?: string } = {}): Promise<Reply> {
+  async register(extra: { pairing_code?: string; claim_token?: string } = {}): Promise<Reply> {
     return toReply(
       await registerRoute(
         new Request("http://test/api/v1/devices/register", {
@@ -150,9 +154,17 @@ export class FakeDevice {
     );
   }
 
-  /** Mints a new secret, as a factory reset does. */
-  factoryReset(): void {
+  /**
+   * Mints a new secret: what firmware before 1.4.0 did on a factory reset,
+   * and what anyone pretending to be this device would send.
+   */
+  mintNewSecret(): void {
     this.secret = randomBytes(32).toString("hex");
+  }
+
+  /** A factory reset on current firmware: same key, signed report to the server. */
+  reset(): Promise<Reply> {
+    return this.call("POST /api/v1/devices/reset", {});
   }
 
   async call(
@@ -207,6 +219,36 @@ export class FakeDevice {
   }
 }
 
-/** Issues an app-to-device pairing code as a signed-in person would. */
-export const issueClaimToken = (userId: string): Promise<string> =>
-  commitAsUser(userId, async (q) => (await q<{ token: string }>(`SELECT token FROM public.create_claim_token()`))[0]!.token);
+/**
+ * Issues the card for a device's box, as firmware/tools/device-card.sh does
+ * once the route has checked the owner's signature. Returns the code printed on it.
+ */
+export const issueCard = async (serial: string, code: string = cardCode()): Promise<string> => {
+  const { rows } = await db().query<{ r: { ok: boolean } }>(
+    `SELECT public.device_provision_card($1, public.card_code_hash($2), now()) AS r`,
+    [serial, code],
+  );
+  if (!rows[0]!.r.ok) throw new Error(`could not issue a card for ${serial}`);
+  return code;
+};
+
+/** A fresh card code in the printed form, e.g. "K7QF-M2XA-9P4H". */
+export const cardCode = (): string => {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const chars = [...randomBytes(12)].map((b) => alphabet[b % 32]).join("");
+  return `${chars.slice(0, 4)}-${chars.slice(4, 8)}-${chars.slice(8)}`;
+};
+
+export type PairResult = { ok: boolean; error?: string; device_id?: string; replayed_scans?: number; already?: boolean };
+
+/** The person scans the card's QR (or types its code) in the app. */
+export const claimByCard = async (userId: string, code: string, name?: string): Promise<PairResult> =>
+  commitAsUser(userId, async (q) => (await q<{ r: PairResult }>(`SELECT public.claim_device_by_card($1, $2) AS r`, [code, name ?? null]))[0]!.r);
+
+/** Registers a device and pairs it to a person's household with its card. */
+export const pairWithCard = async (device: FakeDevice, userId: string): Promise<PairResult> => {
+  await device.register();
+  const result = await claimByCard(userId, await issueCard(device.serial));
+  if (!result.ok) throw new Error(`pairing failed: ${result.error}`);
+  return result;
+};

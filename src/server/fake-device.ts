@@ -4,7 +4,7 @@
  * Lets the whole server side be checked without hardware, and tells a device
  * fault apart from a server fault when the real board misbehaves.
  *
- *   npm run fake-device -- register [CLAIM_CODE]
+ *   npm run fake-device -- register
  *   npm run fake-device -- scan 7290000066318
  *   npm run fake-device -- heartbeat
  *   npm run fake-device -- burst      (repeat, duplicate, queue flush, forged signature)
@@ -60,7 +60,7 @@ switch (command) {
     const response = await fetch(`${BASE}/api/v1/devices/register`, {
       method: "POST",
       headers: { ...bypass, "content-type": "application/json" },
-      body: JSON.stringify({ serial: state.serial, secret_hash: secretHash, firmware_version: "fake", claim_token: argument }),
+      body: JSON.stringify({ serial: state.serial, secret_hash: secretHash, firmware_version: "fake" }),
     });
     const body = (await response.json()) as { pairing_code?: string; claimed?: boolean; status?: string };
     console.log(`server       ${BASE}`);
@@ -107,5 +107,5 @@ switch (command) {
     break;
   }
   default:
-    console.log("usage: register [CLAIM_CODE] | status | scan <barcode> | heartbeat | burst");
+    console.log("usage: register | status | scan <barcode> | heartbeat | burst");
 }

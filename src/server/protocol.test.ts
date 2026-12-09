@@ -7,8 +7,10 @@ import {
   TEST_DATABASE_URL,
   asUser,
   commitAsUser,
+  claimByCard,
   createUser,
-  issueClaimToken,
+  issueCard,
+  pairWithCard,
   setupTestDb,
   teardownTestDb,
 } from "./testing";
@@ -25,8 +27,7 @@ const items = async (listId: string) =>
 const pairedDevice = async () => {
   const user = await createUser();
   const device = new FakeDevice();
-  const registered = await device.register({ claim_token: await issueClaimToken(user.id) });
-  expect(registered.body.claimed).toBe(true);
+  await pairWithCard(device, user.id);
   return { user, device };
 };
 
@@ -181,18 +182,18 @@ describe.skipIf(!TEST_DATABASE_URL)("device protocol", () => {
     });
   });
 
-  describe("pairing with a code from the app", () => {
-    it("claims the device the moment it registers with the code", async () => {
+  describe("pairing with the card from the box", () => {
+    it("pairs the device to the household of whoever scans its card", async () => {
       const user = await createUser();
       const device = new FakeDevice();
-      const reply = await device.register({ claim_token: await issueClaimToken(user.id) });
-      expect(reply.status).toBe(201);
-      expect(reply.body).toMatchObject({ claimed: true, status: "active" });
+      expect((await device.register()).status).toBe(201);
+      const result = await claimByCard(user.id, await issueCard(device.serial), "מטבח");
+      expect(result).toMatchObject({ ok: true });
       const status = await device.call("GET /api/v1/devices/claim-status");
       expect(status.body).toMatchObject({ claimed: true, status: "active" });
     });
 
-    it("binds it to the household that issued the code, and nobody else sees it", async () => {
+    it("binds it to that household, and nobody else sees it", async () => {
       const { device, user } = await pairedDevice();
       const other = await createUser();
       const mine = await asUser(user.id, (q) => q(`SELECT serial FROM public.devices`));
@@ -201,36 +202,66 @@ describe.skipIf(!TEST_DATABASE_URL)("device protocol", () => {
       expect(theirs).toHaveLength(0);
     });
 
-    it("refuses to let one code claim a second device", async () => {
-      const user = await createUser();
-      const token = await issueClaimToken(user.id);
-      await new FakeDevice().register({ claim_token: token });
-      const second = await new FakeDevice().register({ claim_token: token });
-      expect(second.body).toMatchObject({ claimed: false, status: "unclaimed" });
-    });
-
-    it("ignores an expired code rather than pairing on it", async () => {
-      const user = await createUser();
-      const token = await issueClaimToken(user.id);
-      await db().query(`UPDATE public.claim_tokens SET expires_at = now() - interval '1 minute' WHERE token = $1`, [token]);
-      const reply = await new FakeDevice().register({ claim_token: token });
-      expect(reply.body).toMatchObject({ claimed: false, status: "unclaimed" });
-    });
-
-    it("still claims when the device retries because our reply was lost", async () => {
+    it("takes the code however it is typed: lower case, spaces, no dashes", async () => {
       const user = await createUser();
       const device = new FakeDevice();
-      await device.register(); // first attempt, reply never arrived, no code typed yet
-      const retry = await device.register({ claim_token: await issueClaimToken(user.id) });
-      expect(retry.status).toBe(200);
-      expect(retry.body).toMatchObject({ claimed: true, status: "active" });
+      await device.register();
+      const code = await issueCard(device.serial);
+      const typed = ` ${code.replaceAll("-", " ").toLowerCase()} `;
+      expect(await claimByCard(user.id, typed)).toMatchObject({ ok: true });
     });
 
-    it("accepts the code in lower case, as people type it", async () => {
+    it("is harmless to scan twice", async () => {
       const user = await createUser();
-      const token = await issueClaimToken(user.id);
-      const reply = await new FakeDevice().register({ claim_token: token.toLowerCase() });
-      expect(reply.body.claimed).toBe(true);
+      const device = new FakeDevice();
+      await device.register();
+      const code = await issueCard(device.serial);
+      await claimByCard(user.id, code);
+      expect(await claimByCard(user.id, code)).toMatchObject({ ok: true, already: true });
+    });
+
+    it("will not move a device that another household has", async () => {
+      const { device } = await pairedDevice();
+      const code = await issueCard(device.serial);
+      const thief = await createUser();
+      expect(await claimByCard(thief.id, code)).toMatchObject({ ok: false });
+      expect(await asUser(thief.id, (q) => q(`SELECT 1 FROM public.devices`))).toHaveLength(0);
+    });
+
+    it("says so when the card's device has not come online yet", async () => {
+      const user = await createUser();
+      const code = await issueCard("SC-NEVERSEEN1");
+      const result = await claimByCard(user.id, code);
+      expect(result.ok).toBe(false);
+      expect(result.error).toMatch(/עוד לא התחבר/);
+    });
+
+    it("refuses a code nobody issued, and stops after ten wrong guesses in an hour", async () => {
+      const user = await createUser();
+      const device = new FakeDevice();
+      await device.register();
+      const code = await issueCard(device.serial);
+      for (let i = 0; i < 10; i++) {
+        expect(await claimByCard(user.id, `WRNG-WRNG-${String(i).padStart(4, "2")}`)).toMatchObject({ ok: false });
+      }
+      // Even the right code is refused now: guessing must not pay.
+      const blocked = await claimByCard(user.id, code);
+      expect(blocked).toMatchObject({ ok: false });
+      expect(blocked.error).toMatch(/יותר מדי/);
+    });
+
+    it("does not let a viewer add devices", async () => {
+      const owner = await createUser();
+      const viewer = await createUser();
+      // A viewer-only account: their own household gone, a viewer seat in the owner's.
+      await db().query(`DELETE FROM public.household_members WHERE user_id = $1`, [viewer.id]);
+      await db().query(`INSERT INTO public.household_members (household_id, user_id, role) VALUES ($1, $2, 'viewer')`, [
+        owner.householdId,
+        viewer.id,
+      ]);
+      const device = new FakeDevice();
+      await device.register();
+      expect(await claimByCard(viewer.id, await issueCard(device.serial))).toMatchObject({ ok: false });
     });
 
     it("replays scans made before pairing into the new owner's list", async () => {
@@ -241,23 +272,93 @@ describe.skipIf(!TEST_DATABASE_URL)("device protocol", () => {
       expect(held.status).toBe(202);
       expect(held.body.status).toBe("held");
 
-      await device.register({ claim_token: await issueClaimToken(user.id) });
+      await claimByCard(user.id, await issueCard(device.serial));
       expect((await items(user.listId)).map((i) => i.barcode)).toEqual(["7290000066318"]);
     });
+  });
 
-    it("puts a factory-reset device back in the box: unpaired, new code, old scans dropped", async () => {
+  describe("a device's identity", () => {
+    it("cannot be taken by registering its serial with a new key", async () => {
+      const { device, user } = await pairedDevice();
+      const impostor = new FakeDevice(device.serial);
+      const reply = await impostor.register();
+      expect(reply.status).toBe(409);
+      // Nothing changed: still paired, still the old key, still the owner's.
+      expect((await device.call("GET /api/v1/devices/claim-status")).body).toMatchObject({ claimed: true });
+      expect((await impostor.call("GET /api/v1/devices/claim-status")).status).toBe(401);
+      expect(await asUser(user.id, (q) => q(`SELECT 1 FROM public.devices`))).toHaveLength(1);
+    });
+
+    it("is not changed by the device registering again with the same key", async () => {
+      const { device } = await pairedDevice();
+      const again = await device.register();
+      expect(again.status).toBe(200);
+      expect(again.body).toMatchObject({ claimed: true, status: "active" });
+    });
+
+    it("comes back in the box after a factory reset: unpaired, new code, old scans dropped", async () => {
       const { device, user } = await pairedDevice();
       const before = (await db().query(`SELECT pairing_code FROM public.devices WHERE serial = $1`, [device.serial])).rows[0];
-      device.factoryReset();
-      const reply = await device.register();
+      const reply = await device.reset();
       expect(reply.status).toBe(200);
-      expect(reply.body.status).toBe("unclaimed");
+      expect(reply.body).toMatchObject({ ok: true, status: "unclaimed" });
       expect(reply.body.pairing_code).not.toBe(before.pairing_code);
-      // The new secret works, the previous owner no longer sees the device.
       expect((await device.call("GET /api/v1/devices/claim-status")).body.claimed).toBe(false);
       expect(await asUser(user.id, (q) => q(`SELECT 1 FROM public.devices`))).toHaveLength(0);
     });
 
+    it("pairs again with the same card after a reset -- for the next owner too", async () => {
+      const first = await createUser();
+      const device = new FakeDevice();
+      await device.register();
+      const code = await issueCard(device.serial);
+      await claimByCard(first.id, code);
+      await device.reset();
+      const next = await createUser();
+      expect(await claimByCard(next.id, code)).toMatchObject({ ok: true });
+      expect(await asUser(next.id, (q) => q(`SELECT serial FROM public.devices`))).toEqual([{ serial: device.serial }]);
+    });
+
+    it("cannot be reset by anyone but the device", async () => {
+      const { device } = await pairedDevice();
+      const forged = await device.call("POST /api/v1/devices/reset", {}, { key: "e".repeat(64) });
+      expect(forged.status).toBe(401);
+      expect((await device.call("GET /api/v1/devices/claim-status")).body.claimed).toBe(true);
+    });
+
+    it("takes a new key only in the window an owner opens by releasing it", async () => {
+      const { device, user } = await pairedDevice();
+      const deviceId = (await db().query<{ id: string }>(`SELECT id FROM public.devices WHERE serial = $1`, [device.serial]))
+        .rows[0]!.id;
+      await commitAsUser(user.id, (q) => q(`SELECT public.release_device($1)`, [deviceId]));
+      // What firmware before 1.4.0 does after its own factory reset.
+      device.mintNewSecret();
+      const reply = await device.register();
+      expect(reply.status).toBe(200);
+      expect(reply.body.status).toBe("unclaimed");
+      expect((await device.call("GET /api/v1/devices/claim-status")).status).toBe(200);
+      // The window closes with the first new key: a second one is refused.
+      expect((await new FakeDevice(device.serial).register()).status).toBe(409);
+    });
+
+    it("refuses a new key once the release window has passed", async () => {
+      const { device, user } = await pairedDevice();
+      const deviceId = (await db().query<{ id: string }>(`SELECT id FROM public.devices WHERE serial = $1`, [device.serial]))
+        .rows[0]!.id;
+      await commitAsUser(user.id, (q) => q(`SELECT public.release_device($1)`, [deviceId]));
+      await db().query(`UPDATE public.devices SET rekey_until = now() - interval '1 minute' WHERE id = $1`, [deviceId]);
+      device.mintNewSecret();
+      expect((await device.register()).status).toBe(409);
+    });
+
+    it("ignores a claim token on registration, as older firmware might send", async () => {
+      const reply = await new FakeDevice().register({ claim_token: "ABC234" });
+      expect(reply.status).toBe(201);
+      expect(reply.body).toMatchObject({ claimed: false, status: "unclaimed" });
+    });
+  });
+
+  describe("pairing with the code the device shows", () => {
     it("can also pair with the code the device shows, as a fallback", async () => {
       const user = await createUser();
       const device = new FakeDevice();
@@ -353,13 +454,24 @@ describe.skipIf(!TEST_DATABASE_URL)("device protocol", () => {
     it("shows nothing at all to someone who is not signed in", async () => {
       await pairedDevice();
       await expect(asUser(null, (q) => q(`SELECT 1 FROM public.list_items`))).rejects.toThrow(/permission denied/);
-      await expect(asUser(null, (q) => q(`SELECT * FROM public.create_claim_token()`))).rejects.toThrow(/permission denied/);
+      await expect(asUser(null, (q) => q(`SELECT public.claim_device_by_card('ABCD-EFGH-JKLM')`))).rejects.toThrow(
+        /permission denied/,
+      );
     });
 
-    it("does not hand out claim tokens directly", async () => {
+    it("never shows anyone the cards, or lets them issue one", async () => {
       const user = await createUser();
-      await issueClaimToken(user.id);
-      await expect(asUser(user.id, (q) => q(`SELECT token FROM public.claim_tokens`))).rejects.toThrow(/permission denied/);
+      await issueCard(new FakeDevice().serial);
+      await expect(asUser(user.id, (q) => q(`SELECT code_hash FROM public.device_cards`))).rejects.toThrow(/permission denied/);
+      await expect(
+        asUser(user.id, (q) => q(`SELECT public.device_provision_card('SC-X', repeat('a', 64), now())`)),
+      ).rejects.toThrow(/permission denied/);
+    });
+
+    it("is not a way to list other people's devices any more", async () => {
+      await expect(asUser((await createUser()).id, (q) => q(`SELECT public.list_adoptable_devices()`))).rejects.toThrow(
+        /does not exist/,
+      );
     });
   });
 });

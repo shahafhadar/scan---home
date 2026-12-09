@@ -1,6 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
+import { takeNext } from "@/lib/next";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
 /**
@@ -31,7 +32,7 @@ export function Confirm() {
           router.replace("/login?error=link");
           return;
         }
-        router.replace("/");
+        router.replace(takeNext());
         router.refresh();
       });
   }, [router]);
