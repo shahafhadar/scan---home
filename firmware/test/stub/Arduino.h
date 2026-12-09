@@ -15,6 +15,10 @@ struct String : std::string {
   String(const std::string &other) : std::string(other) {}
 
   bool startsWith(const String &prefix) const { return rfind(prefix, 0) == 0; }
+  bool concat(const char *cstr, unsigned int length) {
+    append(cstr, length);
+    return true;
+  }
   int indexOf(const char *needle) const {
     const auto at = find(needle);
     return at == npos ? -1 : static_cast<int>(at);

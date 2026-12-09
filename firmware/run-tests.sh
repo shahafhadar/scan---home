@@ -23,5 +23,6 @@ build_and_run test_validate  test/test_validate.cpp  src/platform/Validate.cpp
 build_and_run test_boundedbody test/test_boundedbody.cpp
 build_and_run test_lineassembler test/test_lineassembler.cpp src/scan/LineAssembler.cpp
 build_and_run test_otapolicy test/test_otapolicy.cpp src/ota/OtaPolicy.cpp
+build_and_run test_resilience test/test_resilience.cpp src/core/Resilience.cpp
 
 exit $status

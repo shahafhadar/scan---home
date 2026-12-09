@@ -18,6 +18,7 @@ WebServer server(80);
 
 bool running = false;
 bool submitted = false;
+int8_t credentialsWorkedCache = -1;  // -1 unread, 0 no, 1 yes
 uint32_t submittedAt = 0;
 String pendingSsid;
 String pendingPassword;
@@ -297,13 +298,33 @@ void saveCredentials(const String &ssid, const String &password) {
   wifiPrefs.begin("wifi", false);
   wifiPrefs.putString("ssid", ssid);
   wifiPrefs.putString("password", password);
+  wifiPrefs.putBool("worked", false);
   wifiPrefs.end();
+  credentialsWorkedCache = 0;
+}
+
+bool credentialsEverWorked() {
+  if (credentialsWorkedCache < 0) {
+    wifiPrefs.begin("wifi", false);
+    credentialsWorkedCache = wifiPrefs.getBool("worked", false) ? 1 : 0;
+    wifiPrefs.end();
+  }
+  return credentialsWorkedCache == 1;
+}
+
+void markCredentialsWorked() {
+  if (credentialsEverWorked()) return;  // one flash write, not one per reconnect
+  wifiPrefs.begin("wifi", false);
+  wifiPrefs.putBool("worked", true);
+  wifiPrefs.end();
+  credentialsWorkedCache = 1;
 }
 
 void clearCredentials() {
   wifiPrefs.begin("wifi", false);
   wifiPrefs.clear();
   wifiPrefs.end();
+  credentialsWorkedCache = 0;
 }
 
 void startPortal() {

@@ -8,7 +8,9 @@
 
 namespace {
 
-constexpr size_t kErrorSlots = 16;
+// One slot per code, E000 to the last one. Too few, and the newest codes --
+// a bad OTA signature, a rollback, an oversized reply -- were dropped.
+constexpr size_t kErrorSlots = static_cast<size_t>(Err::ResponseTooLarge) + 1;
 uint32_t errorCounts[kErrorSlots] = {0};
 
 uint32_t wifiReconnectCount = 0;
@@ -41,6 +43,7 @@ void tick() {
   if (now - lastWarnMs < HEALTH_WARN_INTERVAL_MS) return;
   lastWarnMs = now;
 
+  countError(Err::OutOfMemory);
   LOG_W("health", Err::OutOfMemory, "heap %u, min %u, largest block %u (boot was %u)", freeHeap(),
         minFreeHeap(), largestFreeBlock(), heapAtBoot);
 }
@@ -82,6 +85,9 @@ uint32_t totalErrors() {
 uint32_t wifiReconnects() { return wifiReconnectCount; }
 uint32_t usbRestarts() { return usbRestartCount; }
 
+bool everReachedServer() { return everSynced; }
+uint32_t lastServerSyncAt() { return lastServerSyncMs; }
+
 uint32_t secondsSinceServerSync() {
   if (!everSynced) return UINT32_MAX;
   return (millis() - lastServerSyncMs) / 1000;
@@ -94,9 +100,11 @@ bool memoryLooksUnhealthy() {
   // Settled, not boot: the boot figure is taken before WiFi, Bluetooth and
   // TLS have allocated anything, so a perfectly healthy device sits below
   // half of it all day -- which made this warning fire every five minutes on
-  // every board and meant nothing. And free, not minimum: the minimum is the
-  // deepest dip of any TLS handshake ever, which the floor already judges.
-  if (minFreeHeap() < HEAP_CRITICAL_BYTES) return true;
+  // every board and meant nothing. And free *now*, not the lifetime minimum:
+  // the minimum is the deepest dip of any TLS handshake ever, so once one
+  // handshake dipped below the floor the warning fired every five minutes for
+  // the rest of the boot (seen on the board in 1.3.3).
+  if (freeHeap() < HEAP_CRITICAL_BYTES) return true;
   if (heapSettled > 0 && freeHeap() < heapSettled / 2) return true;
   // Plenty free overall but no single block worth having is fragmentation,
   // and it fails allocations that the free total says should succeed.
