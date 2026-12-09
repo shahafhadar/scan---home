@@ -11,6 +11,7 @@ let user: FakeUser;
 let items: unknown[];
 let lists: unknown[];
 let allowed: boolean | null;
+let household: string | null;
 const reserve = vi.fn();
 
 // Just enough of the Supabase client for this route: a chain that ends in rows.
@@ -32,6 +33,7 @@ vi.mock("@/lib/supabase/server", () => ({
     auth: { getUser: async () => ({ data: { user: user ? { id: "u1", ...user } : null } }) },
     from: (name: string) => table(() => (name === "lists" ? lists : items)),
     rpc: async (name: string) => {
+      if (name === "my_current_household") return { data: household, error: null };
       reserve(name);
       return allowed === null ? { data: null, error: { message: "boom" } } : { data: allowed, error: null };
     },
@@ -56,6 +58,7 @@ beforeEach(() => {
   lists = [{ id: "l1" }];
   items = [{ name: "חלב", quantity: 2, unit: null, identified: true, barcode: "7290000066318" }];
   allowed = true;
+  household = "h1";
 });
 
 describe("POST /api/list/sms", () => {
@@ -118,5 +121,11 @@ describe("POST /api/list/sms", () => {
     const logged = JSON.stringify(vi.mocked(console.error).mock.calls);
     expect(logged).not.toContain("972501234567");
     expect(logged).not.toContain("חלב");
+  });
+
+  it("sends nothing when the person has no household to send from", async () => {
+    household = null;
+    expect(await call()).toEqual({ status: 404, body: { error: "no_list" } });
+    expect(sendSms).not.toHaveBeenCalled();
   });
 });

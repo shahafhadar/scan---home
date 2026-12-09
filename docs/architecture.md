@@ -91,5 +91,6 @@ RBAC, OTA חתום — בלי לשנות טכנולוגיית בסיס. מעבר
 ראו `firmware-security.md` (מה מוגן ומה חוב מוצהר), `auth-edge-cases.md`
 ו-`auth-production-checklist.md` (OTP), ו-`device-protocol.md` (חתימת HMAC
 של תקשורת המכשיר). ה-RBAC של ניהול המכשירים (owner/member/viewer) מוגדר
-ב-`supabase/migrations/20261117000001_init.sql` ואוכף דרך `my_household_ids()`
-ו-`my_role_in()` (ראו המיגרציות מ-2026-11-22).
+ב-`supabase/migrations/20261117000001_init.sql` ואוכף דרך `my_household_ids()`,
+`my_writable_household_ids()` ו-`my_role_in()`. משק הבית שאדם עובד בו נקבע ב-`my_current_household()`.
+מה כל תפקיד יכול: [`household-roles.md`](household-roles.md).
