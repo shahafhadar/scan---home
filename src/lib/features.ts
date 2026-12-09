@@ -14,3 +14,11 @@ export const smsEnabled = process.env.NEXT_PUBLIC_SMS_LOGIN === "true";
  * Inlined at build time.
  */
 export const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || null;
+
+/**
+ * How many digits a sign-in code has. Supabase lets the project choose 6 to
+ * 10 (Authentication -> Providers -> Email / Phone, "OTP length"); longer is
+ * harder to guess. Must match that setting. Inlined at build time.
+ */
+const configuredLength = Number(process.env.NEXT_PUBLIC_OTP_LENGTH);
+export const otpLength = Number.isInteger(configuredLength) && configuredLength >= 6 && configuredLength <= 10 ? configuredLength : 6;

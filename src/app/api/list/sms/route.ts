@@ -1,6 +1,7 @@
 import { formatPhone, toE164 } from "@/lib/phone";
 import { supabaseServer } from "@/lib/supabase/server";
 import { formatListSms, type ListLine } from "@/server/listMessage";
+import { query } from "@/server/db";
 import { SmsError, sendSms, smsConfigured } from "@/server/sms019";
 
 /**
@@ -54,8 +55,10 @@ export async function POST() {
     await sendSms(to, text);
   } catch (failure) {
     // The send never happened, so give the allowance back -- a provider
-    // failure should not cost the person one of their few texts.
-    await supabase.rpc("release_sms_send");
+    // failure should not cost the person one of their few texts. Done here,
+    // with the server's connection: a refund the person could call themselves
+    // would be no limit at all.
+    await query(`SELECT public.refund_sms_send($1)`, [user.id]).catch(() => undefined);
     // The message names 019's status, never the number or the list.
     console.error("list-sms:", failure instanceof SmsError ? failure.message : "unexpected failure");
     return refuse(502, "send_failed");

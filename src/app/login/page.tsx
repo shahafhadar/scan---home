@@ -1,6 +1,7 @@
 import { supabaseConfig } from "@/lib/supabase/config";
 import { Logo } from "@/components/Logo";
 import { NotConfigured } from "@/components/NotConfigured";
+import { LINK_MESSAGES, type LinkProblem } from "@/lib/authErrors";
 import { safeNext } from "@/lib/next";
 import { LoginForm } from "./LoginForm";
 
@@ -17,7 +18,11 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <p className="text-muted mt-1">סורקים בבית, והרשימה מתמלאת לבד.</p>
       </div>
       <div className="rounded-2xl bg-surface border p-5 md:p-7 shadow-sm">
-        {error && <p className="mb-4 text-danger text-sm">הקישור לא תקין או שפג תוקפו. אפשר לבקש קישור חדש.</p>}
+        {error && (
+          <p role="alert" className="mb-4 text-danger text-sm">
+            {LINK_MESSAGES[(error in LINK_MESSAGES ? error : "link") as LinkProblem]}
+          </p>
+        )}
         <LoginForm next={safeNext(next)} />
       </div>
     </main>

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { toE164 } from "@/lib/phone";
-import { clientIp, reserveOtpSend } from "@/server/otpBudget";
+import { reserveOtpSend } from "@/server/otpBudget";
 import { SmsError, sendSms, smsConfigured } from "@/server/sms019";
 import { verifyWebhook } from "@/server/webhook";
 
@@ -49,9 +49,10 @@ export async function POST(request: Request) {
   const to = toE164(parsed.user.new_phone || parsed.user.phone || "");
   if (!to) return refuse(400, "רק מספרי נייד ישראליים נתמכים");
 
-  // Our own budget on top of Supabase's: stops SMS-pumping and flooding one
-  // number. Inactive until OTP_PEPPER is set; fails open on a database error.
-  if (!(await reserveOtpSend({ identifier: to, ip: clientIp(request), channel: "sms" }))) {
+  // Our own budget on top of Supabase's: stops flooding one number and caps
+  // the whole service's texts per hour (SMS pumping). Fails open on a
+  // database error. Neither the number nor the code is ever logged.
+  if (!(await reserveOtpSend({ identifier: to, channel: "sms" }))) {
     return refuse(429, "יותר מדי בקשות לקוד. נסו שוב בעוד כמה דקות.");
   }
 

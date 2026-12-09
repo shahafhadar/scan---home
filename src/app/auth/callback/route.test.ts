@@ -25,20 +25,35 @@ describe("/auth/callback", () => {
     expect(exchangeCodeForSession).not.toHaveBeenCalled();
   });
 
-  it("verifies a token_hash link on the server", async () => {
-    expect(await land("?token_hash=abc&type=email")).toBe("/");
+  it("verifies a token_hash link on the server, then sends the person on", async () => {
+    expect(await land("?token_hash=abc&type=email")).toBe("/auth/confirm");
     expect(verifyOtp).toHaveBeenCalledWith({ token_hash: "abc", type: "email" });
   });
 
+  it("confirms a new e-mail address the same way", async () => {
+    expect(await land("?token_hash=abc&type=email_change")).toBe("/auth/confirm");
+    expect(verifyOtp).toHaveBeenCalledWith({ token_hash: "abc", type: "email_change" });
+  });
+
   it("exchanges a PKCE code", async () => {
-    expect(await land("?code=xyz")).toBe("/");
+    expect(await land("?code=xyz")).toBe("/auth/confirm");
     expect(exchangeCodeForSession).toHaveBeenCalledWith("xyz");
   });
 
-  it("sends a link that fails verification back to login with an error", async () => {
-    verifyOtp.mockResolvedValue({ error: new Error("expired") });
+  it("says when a link has expired or was already used", async () => {
+    verifyOtp.mockResolvedValue({ error: { code: "otp_expired", message: "Email link is invalid or has expired" } });
+    expect(await land("?token_hash=abc&type=email")).toBe("/login?error=expired");
+    expect(await land("?error=access_denied&error_code=otp_expired&error_description=x")).toBe("/login?error=expired");
+  });
+
+  it("says when a PKCE link was opened in another browser", async () => {
+    exchangeCodeForSession.mockResolvedValue({ error: { code: "bad_code_verifier", message: "code verifier mismatch" } });
+    expect(await land("?code=xyz")).toBe("/login?error=browser");
+  });
+
+  it("sends any other failure back to login with a general error", async () => {
+    verifyOtp.mockResolvedValue({ error: new Error("boom") });
     expect(await land("?token_hash=abc&type=email")).toBe("/login?error=link");
-    exchangeCodeForSession.mockResolvedValue({ error: new Error("no verifier") });
-    expect(await land("?code=xyz")).toBe("/login?error=link");
+    expect(await land("?token_hash=abc")).toBe("/login?error=link");
   });
 });

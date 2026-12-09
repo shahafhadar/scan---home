@@ -14,21 +14,23 @@ working on `develop` — they switch the new protections on and prepare release.
 
 ## Turn on the abuse protections (dev first, then prod)
 - [ ] **OTP_PEPPER** in Vercel (Preview and Production), marked *Sensitive*:
-  `openssl rand -hex 32`. Until it is set, the per-number/IP code budget is
-  inactive and only Supabase's own limits apply.
+  `openssl rand -hex 32`. Optional since 2026-12-09: without it the code
+  budget derives its pepper from `SEND_SMS_HOOK_SECRET`, so it is always on.
 - [ ] **Cloudflare Turnstile**: create a Turnstile site, then
   - put its **secret** in Supabase → Authentication → Settings → *Enable CAPTCHA* → Turnstile (dev project, and prod at release);
   - put its **site key** in Vercel as `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (Preview, and Production at release);
   - redeploy (the key is inlined at build time).
-- [ ] **Supabase Auth → Rate limits** (dev and prod): confirm sane per-hour caps
-  for SMS and e-mail, and **OTP expiry = 300s** (Phone and Email). No tool can
+- [ ] **Supabase Auth settings** (dev and prod): OTP expiry and length, rate
+  limits, secure email change, refresh token rotation, and the access token
+  hook. The exact values: [`auth-hardening.md`](auth-hardening.md). No tool can
   read these; set them in the dashboard.
 
 ## Account-state model
 - [ ] Nothing to configure. To suspend/restore an account, run in the Supabase
   SQL editor (service role): `select public.set_account_status('<user-id>', 'suspended');`
-  (or `'active'`, `'disabled'`, `'deleted'`). Every change is recorded in
-  `public.security_events`.
+  (or `'active'`, `'disabled'`, `'deleted'`). Suspending ends every session at
+  once. Every change is recorded in `public.security_events`. Step by step:
+  [`processes/account-support.md`](processes/account-support.md).
 
 ## End-to-end tests in CI (optional)
 - [ ] To run the Playwright E2E job on PRs: set repository **variable**

@@ -2,15 +2,16 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Turnstile } from "@/components/Turnstile";
-import { turnstileSiteKey } from "@/lib/features";
+import { authProblem } from "@/lib/authErrors";
+import { otpLength, turnstileSiteKey } from "@/lib/features";
 import { formatPhone, toE164 } from "@/lib/phone";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
 const RESEND_AFTER_SECONDS = 30;
-const CODE_LENGTH = 6;
+const CODE_LENGTH = otpLength;
 
 type Step = "phone" | "code";
-type Problem = "number" | "send" | "limited" | "wrong-code" | "unavailable" | "captcha" | null;
+type Problem = "number" | "send" | "limited" | "wrong-code" | "unavailable" | "captcha" | "network" | null;
 
 /**
  * Sign in with an Israeli mobile number: type the number, get a text, type the
@@ -59,14 +60,14 @@ export function PhoneLogin({ next = "/" }: { next?: string }) {
       setWait(RESEND_AFTER_SECONDS);
       return;
     }
-    // Phone sign-in is not switched on in Supabase (yet). Say so, instead of
-    // quietly showing a different form: the person typed a number and expects
-    // a code screen.
-    if (error.code === "phone_provider_disabled" || /unsupported phone provider/i.test(error.message)) {
-      setProblem("unavailable");
-      return;
-    }
-    setProblem(error.status === 429 ? "limited" : "send");
+    // Phone sign-in not switched on in Supabase (yet) is said as such, instead
+    // of quietly showing a different form: the person typed a number and
+    // expects a code screen. The answer never depends on whether the number
+    // has an account.
+    const problem = authProblem(error, "send");
+    setProblem(
+      problem === "unavailable" || problem === "limited" || problem === "captcha" || problem === "network" ? problem : "send",
+    );
   };
 
   const submitPhone = async (event: React.FormEvent) => {
@@ -86,10 +87,15 @@ export function PhoneLogin({ next = "/" }: { next?: string }) {
     setProblem(null);
     const { error } = await supabaseBrowser().auth.verifyOtp({ phone, token, type: "sms" });
     if (error) {
+      const problem = authProblem(error, "verify");
+      if (problem === "inactive") {
+        router.replace("/no-access");
+        return;
+      }
       // A fresh attempt is allowed, so release the lock.
       verifying.current = false;
       setBusy(false);
-      setProblem("wrong-code");
+      setProblem(problem === "limited" || problem === "network" ? problem : "wrong-code");
       setCode("");
       return;
     }
@@ -121,13 +127,13 @@ export function PhoneLogin({ next = "/" }: { next?: string }) {
         <p>
           שלחנו הודעה ל־<span dir="ltr">{formatPhone(phone)}</span>.
         </p>
-        <p className="text-sm text-muted">מקלידים את 6 הספרות שבהודעה.</p>
+        <p className="text-sm text-muted">מקלידים את {CODE_LENGTH} הספרות שבהודעה. הקוד בתוקף לזמן קצר ולשימוש אחד.</p>
         <input
           autoFocus
           required
           autoComplete="one-time-code"
           inputMode="numeric"
-          pattern="[0-9]{6}"
+          pattern={`[0-9]{${CODE_LENGTH}}`}
           maxLength={CODE_LENGTH}
           dir="ltr"
           aria-label="קוד מההודעה"
@@ -142,9 +148,10 @@ export function PhoneLogin({ next = "/" }: { next?: string }) {
         >
           {busy ? "בודק…" : "כניסה"}
         </button>
-        {problem === "wrong-code" && <p className="text-danger text-sm">הקוד לא נכון או שפג תוקפו. אפשר לנסות שוב או לבקש חדש.</p>}
+        {problem === "wrong-code" && <p className="text-danger text-sm">הקוד שגוי, כבר נוצל, או שפג תוקפו. אפשר לנסות שוב או לבקש חדש.</p>}
+        {problem === "network" && <p className="text-danger text-sm">אין חיבור לשרת. בדקו את החיבור ונסו שוב.</p>}
         {problem === "send" && <p className="text-danger text-sm">השליחה נכשלה. נסו שוב בעוד רגע.</p>}
-        {problem === "limited" && <p className="text-danger text-sm">נשלחו יותר מדי הודעות. נסו שוב בעוד כמה דקות.</p>}
+        {problem === "limited" && <p className="text-danger text-sm">יותר מדי ניסיונות בזמן קצר. נסו שוב בעוד כמה דקות.</p>}
         {problem === "captcha" && <p className="text-danger text-sm">השלימו את בדיקת האבטחה כדי לשלוח קוד חדש.</p>}
         {wait <= 0 && <Turnstile onToken={setCaptcha} resetKey={captchaReset} />}
         <div className="flex justify-between text-sm">
@@ -200,6 +207,7 @@ export function PhoneLogin({ next = "/" }: { next?: string }) {
       )}
       {problem === "send" && <p className="text-danger text-sm">השליחה נכשלה. נסו שוב בעוד רגע.</p>}
       {problem === "limited" && <p className="text-danger text-sm">נשלחו יותר מדי הודעות. נסו שוב בעוד כמה דקות.</p>}
+      {problem === "network" && <p className="text-danger text-sm">אין חיבור לשרת. בדקו את החיבור ונסו שוב.</p>}
     </form>
   );
 }

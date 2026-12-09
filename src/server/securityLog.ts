@@ -10,7 +10,10 @@ export type SecurityEvent =
   | "account_exported"
   | "account_deleted"
   | "account_delete_refused_reauth"
-  | "account_status_changed";
+  | "account_status_changed"
+  | "identity_change_requested"
+  | "identity_change_conflict"
+  | "identity_change_refused_reauth";
 
 export const recordSecurityEvent = async (
   event: SecurityEvent,

@@ -58,35 +58,68 @@ export const setupTestDb = async (name: string): Promise<void> => {
 
 export const teardownTestDb = closeDb;
 
-/** A new person, signed up the way Supabase Auth would: household and list included. */
-export const createUser = async (): Promise<{ id: string; listId: string; householdId: string }> => {
+/**
+ * A new person, signed up the way Supabase Auth would: household and list
+ * included, and signed in on one device (a session). By default they signed
+ * up with a confirmed e-mail; `phone` makes a phone-only account instead.
+ */
+export const createUser = async (
+  opts: { phone?: string } = {},
+): Promise<{ id: string; listId: string; householdId: string; sessionId: string }> => {
   const id = randomUUID();
-  await db().query(`INSERT INTO auth.users (id, email) VALUES ($1, $2)`, [id, `${id}@example.test`]);
+  if (opts.phone) {
+    await db().query(`INSERT INTO auth.users (id, phone, phone_confirmed_at) VALUES ($1, $2, now())`, [id, opts.phone]);
+  } else {
+    await db().query(`INSERT INTO auth.users (id, email, email_confirmed_at) VALUES ($1, $2, now())`, [
+      id,
+      `${id}@example.test`,
+    ]);
+  }
+  const sessionId = await newSession(id);
   const { rows } = await db().query<{ household_id: string; list_id: string }>(
     `SELECT m.household_id, l.id AS list_id
        FROM public.household_members m JOIN public.lists l ON l.household_id = m.household_id AND l.is_active
       WHERE m.user_id = $1`,
     [id],
   );
-  return { id, householdId: rows[0]!.household_id, listId: rows[0]!.list_id };
+  return { id, householdId: rows[0]!.household_id, listId: rows[0]!.list_id, sessionId };
+};
+
+/** Signs the person in on another device: a new GoTrue session. */
+export const newSession = async (userId: string): Promise<string> =>
+  (await db().query<{ id: string }>(`INSERT INTO auth.sessions (user_id) VALUES ($1) RETURNING id`, [userId])).rows[0]!.id;
+
+/** The claims GoTrue would put in this person's token, for their newest session unless told otherwise. */
+const claimsFor = async (userId: string | null, session?: string | null): Promise<Record<string, unknown>> => {
+  if (!userId) return { role: "anon" };
+  let sessionId = session;
+  if (sessionId === undefined) {
+    const { rows } = await db().query<{ id: string }>(
+      `SELECT id FROM auth.sessions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`,
+      [userId],
+    );
+    sessionId = rows[0]?.id ?? (await newSession(userId));
+  }
+  return sessionId === null ? { sub: userId, role: "authenticated" } : { sub: userId, role: "authenticated", session_id: sessionId };
 };
 
 /**
  * Runs SQL as a signed-in person (role `authenticated`, auth.uid() = userId),
  * exactly as the web app reaches the database through Supabase. Pass null to
- * run as an anonymous visitor. Always rolled back.
+ * run as an anonymous visitor. `session` picks the token's session_id: a
+ * specific one, or null for a token that names none. Always rolled back.
  */
 export const asUser = async <T>(
   userId: string | null,
   fn: (q: <R extends pg.QueryResultRow>(sql: string, params?: unknown[]) => Promise<R[]>) => Promise<T>,
+  opts: { session?: string | null } = {},
 ): Promise<T> => {
+  const claims = await claimsFor(userId, opts.session);
   const client = await db().connect();
   try {
     await client.query("BEGIN");
     await client.query(`SET LOCAL ROLE ${userId ? "authenticated" : "anon"}`);
-    await client.query(`SELECT set_config('request.jwt.claims', $1, true)`, [
-      JSON.stringify(userId ? { sub: userId, role: "authenticated" } : { role: "anon" }),
-    ]);
+    await client.query(`SELECT set_config('request.jwt.claims', $1, true)`, [JSON.stringify(claims)]);
     return await fn(async (sql, params) => (await client.query(sql, params)).rows);
   } finally {
     await client.query("ROLLBACK");
@@ -98,12 +131,14 @@ export const asUser = async <T>(
 export const commitAsUser = async <T>(
   userId: string,
   fn: (q: <R extends pg.QueryResultRow>(sql: string, params?: unknown[]) => Promise<R[]>) => Promise<T>,
+  opts: { session?: string | null } = {},
 ): Promise<T> => {
+  const claims = await claimsFor(userId, opts.session);
   const client = await db().connect();
   try {
     await client.query("BEGIN");
     await client.query("SET LOCAL ROLE authenticated");
-    await client.query(`SELECT set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: userId })]);
+    await client.query(`SELECT set_config('request.jwt.claims', $1, true)`, [JSON.stringify(claims)]);
     const result = await fn(async (sql, params) => (await client.query(sql, params)).rows);
     await client.query("COMMIT");
     return result;

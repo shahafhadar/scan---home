@@ -9,6 +9,8 @@ server never sees a fragment, so `/auth/callback` passes the browser on to
 `/auth/confirm`, which reads it, stores the session and clears the address bar.
 Because the link needs nothing from the browser that asked for it, it works in
 whatever browser opens it, including a mail app's built-in browser on a phone.
+If someone else is already signed in in that browser, `/auth/confirm` asks
+before switching accounts (a link can be planted on a person).
 
 The earlier PKCE flow did not: it only works in the browser that asked for the
 link, so on a phone the person got "invalid or expired". `/auth/callback` still
@@ -33,7 +35,7 @@ Subject: `קוד הכניסה ל־scan home: {{ .Token }}`
   <p>או לחיצה על הכפתור:</p>
   <p><a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=email"
         style="display:inline-block;background:#166534;color:#fff;padding:12px 20px;border-radius:12px;text-decoration:none">כניסה</a></p>
-  <p style="color:#6b6f68;font-size:13px">הקוד והקישור בתוקף לשעה ולשימוש אחד. אם לא ביקשת, אפשר להתעלם.</p>
+  <p style="color:#6b6f68;font-size:13px">הקוד והקישור בתוקף לזמן קצר ולשימוש אחד. אם לא ביקשת, אפשר להתעלם.</p>
 </div>
 ```
 
