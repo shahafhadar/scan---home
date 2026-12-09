@@ -1,0 +1,58 @@
+# סביבות וסודות
+
+**מתי:** משתנה סביבה חדש, הגדרה חדשה ב-Vercel או ב-Supabase, או שחרור ל-production.
+**מי:** **הבעלים מזין כל ערך סודי, ישירות בלוח הבקרה.** ערכים לא עוברים בצ'אט, במייל,
+ב-commit או בלוג. Claude רשאי לראות רק שמות של משתנים, לא ערכים.
+
+## הסביבות
+
+| | Development | Production |
+|---|---|---|
+| ענף | `develop` (ו-PRs) | `main` |
+| Vercel | Preview | Production |
+| Supabase | `scan-home-dev` | `scan-home-prod` |
+| מי משנה | Claude או הבעלים, דרך PR | הבעלים בלבד, בהחלטה מפורשת |
+
+## המשתנים
+
+הרשימה המלאה, עם הסבר לכל משתנה, ב-[`.env.example`](../../.env.example). בקצרה:
+
+| משתנה | סוג | איפה |
+|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | ציבורי | Vercel, לכל סביבה ה-Supabase שלה |
+| `DATABASE_URL` | **סוד** | Vercel. ה-transaction pooler, פורט 6543 |
+| `DATABASE_CA_CERT` | תעודה | Vercel. מאמת את ה-TLS לבסיס הנתונים |
+| `SMS019_USERNAME`, `SMS019_TOKEN`, `SMS019_SOURCE` | **סוד** | Vercel |
+| `SEND_SMS_HOOK_SECRET` | **סוד** | Vercel, ואותו ערך ב-hook של Supabase Auth |
+| `OTP_PEPPER` | **סוד** | Vercel. בלעדיו מגבלת ה-OTP לכל מספר כבויה |
+| `NEXT_PUBLIC_SMS_LOGIN` | דגל | Vercel |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | ציבורי | Vercel. הסוד המתאים ב-Supabase Auth ← Captcha |
+| `OPEN_FOOD_FACTS` | דגל | Vercel |
+| `VERCEL_BYPASS`, `SCAN_HOME_URL` | כלים מקומיים | רק במחשב (`dev.sh`, `fake-device`) |
+| `TEST_DATABASE_URL` | בדיקות | רק במחשב |
+
+## הגדרות בלוח הבקרה של Supabase
+
+- **Authentication ← Rate Limits:** מגבלת שליחת SMS לשעה.
+- **Authentication ← Hooks ← Send SMS:** כתובת `/api/auth/send-sms` של הסביבה, והסוד.
+- **Authentication ← Attack Protection:** ‏captcha (‏Turnstile). מפעילים **רק יחד** עם
+  `NEXT_PUBLIC_TURNSTILE_SITE_KEY`. אחד בלי השני שובר את ההתחברות.
+- **Authentication ← URL Configuration:** ה-Site URL וה-redirect URLs של הסביבה.
+
+## הוספת משתנה חדש
+
+1. בקוד: `process.env.NAME`, עם התנהגות ברורה כשהמשתנה חסר.
+2. ב-`.env.example`: השם והסבר, **בלי ערך.**
+3. בטבלה כאן: השם, הסוג ואיפה הוא מוגדר.
+4. **הבעלים** מגדיר אותו ב-Vercel, לכל סביבה בנפרד. משתנה סודי מסומן **Sensitive**.
+5. משתנה חדש תופס רק מהפריסה הבאה. מוזגים PR או עושים Redeploy.
+
+## ערך אקראי לסוד, בלי להציג אותו
+
+```bash
+openssl rand -hex 32 | pbcopy      # ללוח, ומשם להדבקה ב-Vercel
+```
+
+## קשור
+- [`ci-cd.md`](../ci-cd.md), [`sms-login.md`](../sms-login.md),
+  [`auth-production-checklist.md`](../auth-production-checklist.md)
