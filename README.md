@@ -32,3 +32,4 @@ npm run fake-device -- burst   # a pretend scanner against SCAN_HOME_URL
   set separately for Preview and Production. See `.env.example` for the list.
 - Health check: `GET /api/health` → `{"status":"ok"}`.
 - Full guide (Hebrew): [`docs/ci-cd.md`](docs/ci-cd.md). Weekly backups: `.github/workflows/backup.yml`.
+- Step-by-step processes (release, migrations, device cards, the board, environments): [`docs/processes/`](docs/processes/README.md). Working rules: [`CLAUDE.md`](CLAUDE.md).

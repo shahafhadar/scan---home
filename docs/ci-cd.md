@@ -19,9 +19,13 @@
 
 ## הגנות
 
-- אי אפשר לדחוף ישירות ל-`main` או ל-`develop`, רק דרך PR.
-- PR לא ניתן ל-merge אם ה-CI (`Lint, typecheck, test, build`) נכשל.
-- אסור force push ואסור למחוק את הענפים האלה.
+אלה כללי העבודה. **GitHub לא אוכף אותם כרגע:** ל-`main` ול-`develop` אין branch
+protection (נבדק ב-2026-12-09). מי שיש לו הרשאת כתיבה *יכול* לעקוף אותם, ולכן הם
+כתובים גם ב-[`CLAUDE.md`](../CLAUDE.md) וב-[`processes/pull-requests.md`](processes/pull-requests.md).
+
+- לא דוחפים ישירות ל-`main` או ל-`develop`, רק דרך PR.
+- לא ממזגים PR שה-CI שלו (`Lint, typecheck, test, build`) נכשל.
+- אין force push, ולא מוחקים את הענפים האלה.
 
 ## גיבוי ושחזור
 
