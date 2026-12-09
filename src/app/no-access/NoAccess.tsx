@@ -6,7 +6,7 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 export function NoAccess() {
   const router = useRouter();
   const signOut = async () => {
-    await supabaseBrowser().auth.signOut();
+    await supabaseBrowser().auth.signOut({ scope: "local" });
     router.replace("/login");
     router.refresh();
   };

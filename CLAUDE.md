@@ -19,6 +19,7 @@
   | כרטיס לסורק | [`device-card.md`](docs/processes/device-card.md) |
   | עבודה עם הלוח | [`board-bench.md`](docs/processes/board-bench.md) |
   | סביבות וסודות | [`environments.md`](docs/processes/environments.md) |
+  | טיפול בחשבונות | [`account-support.md`](docs/processes/account-support.md) |
   | סקירה | [`system-review.md`](docs/processes/system-review.md) |
 
 - **תהליך חדש, או תהליך שהשתנה,** מתועד באותו PR שבו הוא נעשה. אם המציאות שונה

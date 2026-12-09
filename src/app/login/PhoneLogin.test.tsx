@@ -56,4 +56,14 @@ describe("PhoneLogin", () => {
     expect(verifyOtp).toHaveBeenCalledTimes(1); // the lock held
     expect(screen.queryByText(/הקוד לא נכון/)).toBeNull();
   });
+
+  it("sends an inactive account to the no-access page instead of saying 'wrong code'", async () => {
+    verifyOtp.mockReset().mockResolvedValue({ error: { status: 403, message: "החשבון הזה אינו פעיל." } });
+    render(<PhoneLogin />);
+    fireEvent.change(screen.getByPlaceholderText("050-123-4567"), { target: { value: "050-123-4567" } });
+    fireEvent.click(screen.getByRole("button", { name: "שלחו לי קוד" }));
+    const input = await screen.findByLabelText("קוד מההודעה");
+    fireEvent.change(input, { target: { value: "123456" } });
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/no-access"));
+  });
 });

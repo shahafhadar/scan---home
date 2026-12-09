@@ -39,6 +39,10 @@ uint32_t wifiReconnects();
 uint32_t usbRestarts();
 uint32_t secondsSinceServerSync();
 
+/** Whether the server has answered since boot, and when it last did (ms). */
+bool everReachedServer();
+uint32_t lastServerSyncAt();
+
 /** True when memory has dropped far enough to be worth reporting. */
 bool memoryLooksUnhealthy();
 

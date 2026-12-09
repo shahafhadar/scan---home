@@ -13,6 +13,7 @@ export type Item = {
   status: "pending" | "purchased" | "removed";
   identified: boolean;
   note: string | null;
+  created_at: string;
   updated_at: string;
 };
 
@@ -26,7 +27,13 @@ export const applyChange = (items: Item[], incoming: Item, listId: string): Item
   return incoming.list_id === listId && incoming.status !== "removed" ? [incoming, ...rest] : rest;
 };
 
-const sorted = (items: Item[]) => [...items].sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+/**
+ * Newest first, by when the item was added -- not when it last changed. By
+ * last change, tapping + moved the row to the top, out from under the thumb
+ * that tapped it. Exported for tests.
+ */
+export const sorted = (items: Item[]) =>
+  [...items].sort((a, b) => b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id));
 
 export function ShoppingList() {
   const supabase = supabaseBrowser();
@@ -35,26 +42,48 @@ export function ShoppingList() {
   const [error, setError] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
   const [live, setLive] = useState(false);
+  // A viewer sees the list but changes nothing; the database refuses anyway.
+  const [readOnly, setReadOnly] = useState(false);
+  // Nothing is "empty" until the first answer.
+  const [loaded, setLoaded] = useState(false);
+  // The item just taken off with "−", for a few seconds, so it can come back.
+  const [removed, setRemoved] = useState<Item | null>(null);
 
   const load = useCallback(async () => {
-    const { data: lists, error: listError } = await supabase
-      .from("lists")
-      .select("id, name, household_id")
-      .eq("is_active", true)
-      .is("archived_at", null)
-      .limit(1);
-    if (listError || !lists?.[0]) {
+    // The household the person is working in -- not whichever came first.
+    const { data: household, error: householdError } = await supabase.rpc("my_current_household");
+    if (householdError || !household) {
       setError("לא נמצאה רשימה פעילה");
+      setLoaded(true);
       return;
     }
-    setList(lists[0]);
+    const [{ data: lists, error: listError }, { data: role }] = await Promise.all([
+      supabase
+        .from("lists")
+        .select("id, name, household_id")
+        .eq("household_id", household)
+        .eq("is_active", true)
+        .is("archived_at", null)
+        .limit(1),
+      supabase.rpc("my_role_in", { p_household_id: household }),
+    ]);
+    if (listError || !lists?.[0]) {
+      setError("לא נמצאה רשימה פעילה");
+      setLoaded(true);
+      return;
+    }
+    setReadOnly(role === "viewer");
+    // Only a different list is news: a new object for the same list would
+    // tear down and re-open the live connection below.
+    setList((current) => (current?.id === lists[0].id ? current : lists[0]));
     const { data, error: itemsError } = await supabase
       .from("list_items")
-      .select("id, list_id, barcode, name, quantity, unit, status, identified, note, updated_at")
+      .select("id, list_id, barcode, name, quantity, unit, status, identified, note, created_at, updated_at")
       .eq("list_id", lists[0].id)
       .neq("status", "removed");
     if (itemsError) setError("טעינת הרשימה נכשלה");
     else setItems(data as Item[]);
+    setLoaded(true);
   }, [supabase]);
 
   useEffect(() => {
@@ -62,19 +91,22 @@ export function ShoppingList() {
   }, [load]);
 
   // Live updates: a scan shows up here the moment it reaches the server.
+  // Keyed on the ids, not the list object, so reloading does not reconnect.
+  const listId = list?.id;
+  const householdId = list?.household_id;
   useEffect(() => {
-    if (!list) return;
+    if (!listId || !householdId) return;
     const channel = supabase
-      .channel(`items-${list.household_id}`)
+      .channel(`items-${householdId}`)
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "list_items", filter: `household_id=eq.${list.household_id}` },
+        { event: "*", schema: "public", table: "list_items", filter: `household_id=eq.${householdId}` },
         (payload) => {
           if (payload.eventType === "DELETE") {
             const gone = payload.old as Partial<Item>;
             setItems((current) => current.filter((i) => i.id !== gone.id));
           } else {
-            setItems((current) => applyChange(current, payload.new as Item, list.id));
+            setItems((current) => applyChange(current, payload.new as Item, listId));
           }
         },
       )
@@ -86,7 +118,7 @@ export function ShoppingList() {
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [supabase, list, load]);
+  }, [supabase, listId, householdId, load]);
 
   const update = async (item: Item, patch: Partial<Pick<Item, "status" | "quantity" | "name">>) => {
     setItems((current) => applyChange(current, { ...item, ...patch, updated_at: new Date().toISOString() }, item.list_id));
@@ -95,6 +127,24 @@ export function ShoppingList() {
       setError("השינוי לא נשמר");
       void load();
     }
+  };
+
+  // Taking the last one off removes the item. That is one tap with no
+  // question asked, so it can be undone for a few seconds instead.
+  const remove = async (item: Item) => {
+    setRemoved(item);
+    await update(item, { status: "removed" });
+  };
+  useEffect(() => {
+    if (!removed) return;
+    const timer = setTimeout(() => setRemoved(null), 6000);
+    return () => clearTimeout(timer);
+  }, [removed]);
+  const undoRemove = async () => {
+    if (!removed) return;
+    const item = removed;
+    setRemoved(null);
+    await update(item, { status: "pending" });
   };
 
   const add = async (event: React.FormEvent) => {
@@ -140,13 +190,31 @@ export function ShoppingList() {
       </header>
 
       {error && (
-        <button className="mb-3 w-full text-start text-danger text-sm rounded-xl bg-surface border p-3" onClick={() => setError(null)}>
+        <button
+          role="alert"
+          className="mb-3 w-full text-start text-danger text-sm rounded-xl bg-surface border p-3"
+          onClick={() => setError(null)}
+        >
           {error}
         </button>
       )}
 
+      {removed && (
+        <div role="status" className="mb-3 flex items-center justify-between gap-3 rounded-xl bg-surface border p-3 text-sm">
+          <span className="truncate">הוסר: {removed.name}</span>
+          <button onClick={() => void undoRemove()} className="text-accent font-medium shrink-0">
+            ביטול
+          </button>
+        </div>
+      )}
+
+      {readOnly && (
+        <p className="mb-3 text-sm text-muted rounded-xl bg-surface border p-3">צפייה בלבד: אפשר לראות את הרשימה, לא לשנות אותה.</p>
+      )}
+
       {/* Adding by hand: on a phone it sits above the tab bar, where a thumb
           reaches in a shop; on a computer it is simply the first line of the list. */}
+      {!readOnly && (
       <form
         onSubmit={add}
         className="fixed inset-x-0 bottom-[calc(var(--tabbar-h)+env(safe-area-inset-bottom))] z-10 border-t bg-surface/95 backdrop-blur py-3 md:static md:z-auto md:border-0 md:bg-transparent md:backdrop-blur-none md:py-0 md:mb-4"
@@ -155,6 +223,7 @@ export function ShoppingList() {
           <input
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
+            aria-label="הוספת פריט לרשימה"
             placeholder="להוסיף ידנית, למשל עגבניות"
             enterKeyHint="send"
             className="flex-1 min-w-0 border rounded-xl px-3 py-3 bg-background md:bg-surface focus:outline-2 focus:outline-accent"
@@ -162,8 +231,11 @@ export function ShoppingList() {
           <button className="rounded-xl bg-accent text-accent-foreground px-5 font-medium">הוספה</button>
         </div>
       </form>
+      )}
 
-      {pending.length === 0 && (
+      {!loaded && <p className="text-muted mb-3">טוען…</p>}
+
+      {loaded && pending.length === 0 && (
         <div className="rounded-2xl bg-surface border p-8 text-center shadow-sm">
           <div className="text-4xl mb-2" aria-hidden="true">🛒</div>
           <p className="font-medium">הרשימה ריקה</p>
@@ -180,6 +252,7 @@ export function ShoppingList() {
               <input
                 type="checkbox"
                 aria-label={`נקנה: ${item.name}`}
+                disabled={readOnly}
                 onChange={() => update(item, { status: "purchased" })}
                 className="size-6 accent-[var(--accent)] rounded-full"
               />
@@ -192,6 +265,7 @@ export function ShoppingList() {
                     value={nameDraft}
                     onChange={(e) => setNameDraft(e.target.value)}
                     onBlur={() => !nameDraft.trim() && setNaming(null)}
+                    aria-label="שם המוצר"
                     placeholder="שם המוצר"
                     enterKeyHint="done"
                     className="flex-1 min-w-0 border rounded-lg px-2 py-1.5 bg-background"
@@ -201,7 +275,7 @@ export function ShoppingList() {
               ) : (
                 <>
                   <div className={`truncate font-medium ${item.identified ? "" : "text-muted"}`}>{item.name}</div>
-                  {!item.identified && (
+                  {!item.identified && !readOnly && (
                     <button
                       onClick={() => {
                         setNameDraft("");
@@ -218,13 +292,14 @@ export function ShoppingList() {
             <div className="flex items-center gap-1 rounded-full bg-background p-1">
               <button
                 aria-label="פחות"
-                onClick={() => (item.quantity > 1 ? update(item, { quantity: item.quantity - 1 }) : update(item, { status: "removed" }))}
+                disabled={readOnly}
+                onClick={() => (item.quantity > 1 ? update(item, { quantity: item.quantity - 1 }) : remove(item))}
                 className="size-9 rounded-full bg-surface border text-lg"
               >
                 −
               </button>
               <span className="w-6 text-center tabular-nums font-medium">{item.quantity}</span>
-              <button aria-label="עוד" onClick={() => update(item, { quantity: item.quantity + 1 })} className="size-9 rounded-full bg-surface border text-lg">
+              <button aria-label="עוד" disabled={readOnly} onClick={() => update(item, { quantity: item.quantity + 1 })} className="size-9 rounded-full bg-surface border text-lg">
                 +
               </button>
             </div>
@@ -245,6 +320,7 @@ export function ShoppingList() {
                     type="checkbox"
                     checked
                     aria-label={`להחזיר לרשימה: ${item.name}`}
+                    disabled={readOnly}
                     onChange={() => update(item, { status: "pending" })}
                     className="size-6 accent-[var(--accent)]"
                   />

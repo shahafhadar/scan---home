@@ -42,11 +42,24 @@ describe.skipIf(!TEST_DATABASE_URL)("OTP send budget", () => {
     expect(await reserve("num-e")).toBe(true);
   });
 
-  it("stops one IP from flooding many numbers (20 an hour)", async () => {
-    // 20 sends in the last hour from one IP, each a different number.
-    for (let i = 0; i < 20; i++) await planted(`flood-${i}`, "ip-x", 100);
-    expect(await reserve("flood-new", "ip-x")).toBe(false);
-    expect(await reserve("flood-new", "ip-y")).toBe(true); // a different source is fine
+  it("caps the whole service per hour, so random numbers cannot run up the bill", async () => {
+    // The cap for texts is 200 an hour, across every number.
+    await db().query(
+      `INSERT INTO public.otp_sends (identifier_hash, channel, created_at)
+       SELECT 'pump-' || g, 'sms', now() - interval '10 minutes' FROM generate_series(1, 200) g`,
+    );
+    expect(await reserve("pump-new")).toBe(false);
+    // E-mail has its own, larger cap and is not affected.
+    expect(await reserve("mail-new", null, "email")).toBe(true);
+    // An hour later the cap has room again.
+    await db().query(`UPDATE public.otp_sends SET created_at = now() - interval '2 hours' WHERE identifier_hash LIKE 'pump-%'`);
+    expect(await reserve("pump-new")).toBe(true);
+  });
+
+  it("no longer records the caller's IP: the hook only ever saw Supabase's", async () => {
+    expect(await reserve("num-ip", "ip-z")).toBe(true);
+    const row = (await db().query(`SELECT ip_hash FROM public.otp_sends WHERE identifier_hash = 'num-ip'`)).rows[0];
+    expect(row.ip_hash).toBeNull();
   });
 
   it("two requests for the same number at once: only one gets through", async () => {

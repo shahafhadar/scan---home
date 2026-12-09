@@ -5,7 +5,13 @@ import { PairPanel } from "@/app/devices/PairPanel";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { STEPS, type ScanRow, type Step, firstScanSince } from "./progress";
 
-type Saved = { step: Step; scanSince: string | null };
+type Saved = { step: Step; scanSince: string | null; deviceId?: string | null };
+
+// How long the test scan is waited for. After that the page stops asking the
+// server every two seconds, and says what to check instead.
+const TEST_SCAN_WAIT_MS = 5 * 60_000;
+// A half-finished setup from long ago is not where the person is now.
+const STALE_AFTER_MS = 60 * 60_000;
 
 // The phone may leave this page to join the scanner's WiFi and come back to a
 // reloaded tab, so where the person was must survive that.
@@ -31,9 +37,16 @@ export function Setup() {
   const [state, setState] = useState<Saved>({ step: 0, scanSince: null });
   const [scan, setScan] = useState<{ barcode: string; name: string } | null>(null);
 
+  const [gaveUp, setGaveUp] = useState(false);
+
   useEffect(() => {
     const saved = restore();
-    if (saved) setState(saved);
+    if (!saved) return;
+    if (saved.scanSince && Date.now() - Date.parse(saved.scanSince) > STALE_AFTER_MS) {
+      persist({ step: 0, scanSince: null });
+      return;
+    }
+    setState(saved);
   }, []);
 
   const go = useCallback((patch: Partial<Saved>) => {
@@ -49,25 +62,35 @@ export function Setup() {
   useEffect(() => {
     if (state.step !== 1 || !state.scanSince) return;
     let stopped = false;
+    setGaveUp(false);
+    const startedAt = Date.parse(state.scanSince);
     const poll = async () => {
-      const { data } = await supabase
+      if (Date.now() - startedAt > TEST_SCAN_WAIT_MS) {
+        stopped = true;
+        clearInterval(timer);
+        setGaveUp(true);
+        return;
+      }
+      // The scanner just added, when known: another device in the house
+      // scanning something is not this one's test.
+      let request = supabase
         .from("scans")
         .select("scan_id, barcode, received_at, list_item_id")
-        .gte("received_at", state.scanSince!)
-        .order("received_at")
-        .limit(5);
+        .gte("received_at", state.scanSince!);
+      if (state.deviceId) request = request.eq("device_id", state.deviceId);
+      const { data } = await request.order("received_at").limit(5);
       const first = firstScanSince((data ?? []) as ScanRow[], state.scanSince!);
       if (!first || stopped) return;
       const { data: item } = await supabase.from("list_items").select("name").eq("id", first.list_item_id!).maybeSingle();
       if (!stopped) setScan({ barcode: first.barcode, name: item?.name ?? first.barcode });
     };
-    void poll();
     const timer = setInterval(poll, 2000);
+    void poll();
     return () => {
       stopped = true;
       clearInterval(timer);
     };
-  }, [supabase, state.step, state.scanSince]);
+  }, [supabase, state.step, state.scanSince, state.deviceId]);
 
   const finish = () => {
     try {
@@ -119,7 +142,9 @@ export function Setup() {
 
           <div className="mt-4">
             <p className="font-medium mb-1">כשהלוח מחובר לרשת הבית — מוסיפים אותו:</p>
-            <PairPanel onPaired={() => go({ step: 1, scanSince: new Date().toISOString() })} />
+            <PairPanel
+              onPaired={(result) => go({ step: 1, scanSince: new Date().toISOString(), deviceId: result.device_id ?? null })}
+            />
           </div>
 
           <details className="mt-5 text-sm">
@@ -165,6 +190,8 @@ buzzer +    →  GPIO21   buzzer - → GND`}
                   {scan.barcode}
                 </p>
               </>
+            ) : gaveUp ? (
+              <p className="text-muted">לא הגיעה סריקה. בדקו שהסורק דולק ושהלוח מחובר, ואז לחצו &quot;חזרה&quot; ושוב &quot;הוספה&quot;.</p>
             ) : (
               <p className="text-muted">מחכים לסריקה…</p>
             )}

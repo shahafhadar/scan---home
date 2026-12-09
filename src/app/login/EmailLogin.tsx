@@ -2,7 +2,8 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { Turnstile } from "@/components/Turnstile";
-import { turnstileSiteKey } from "@/lib/features";
+import { AUTH_MESSAGES, authProblem, type AuthProblem } from "@/lib/authErrors";
+import { otpLength, turnstileSiteKey } from "@/lib/features";
 import { rememberNext } from "@/lib/next";
 import { supabaseBrowser, supabaseMailer } from "@/lib/supabase/client";
 
@@ -14,7 +15,7 @@ export function EmailLogin({ next = "/" }: { next?: string }) {
   const [state, setState] = useState<State>("idle");
   const [code, setCode] = useState("");
   const [verifying, setVerifying] = useState(false);
-  const [badCode, setBadCode] = useState(false);
+  const [badCode, setBadCode] = useState<AuthProblem | null>(null);
   const [captcha, setCaptcha] = useState<string | null>(null);
   const [captchaReset, setCaptchaReset] = useState(0);
   const verifying_ = useRef(false);
@@ -28,6 +29,10 @@ export function EmailLogin({ next = "/" }: { next?: string }) {
     setState("sending");
     // The link opens a fresh page; it picks this up on arrival (/auth/confirm).
     rememberNext(next);
+    // The implicit flow, so the link works in whatever browser opens it (a
+    // phone's mail app has its own). /auth/confirm will not let such a link
+    // replace someone else's session silently. The answer is the same for a
+    // known and a new address.
     const { error } = await supabaseMailer().auth.signInWithOtp({
       email,
       options: { emailRedirectTo: `${window.location.origin}/auth/callback`, captchaToken: captcha ?? undefined },
@@ -37,23 +42,30 @@ export function EmailLogin({ next = "/" }: { next?: string }) {
     setCaptchaReset((n) => n + 1);
     // 429: the mail provider's hourly cap. Saying so beats "try again",
     // which only spends another attempt against the same cap.
-    setState(!error ? "sent" : error.status === 429 ? "limited" : "error");
+    const problem = authProblem(error, "send");
+    setState(!problem ? "sent" : problem === "limited" ? "limited" : problem === "captcha" ? "captcha" : "error");
   };
 
   // The code in the email signs in right here, in this tab. No redirect, so
   // it does not matter which browser or mail app the email is opened in.
+  // Supabase checks it, once: a used or expired code is refused like a wrong one.
   const verify = async (event: React.FormEvent) => {
     event.preventDefault();
     if (verifying_.current) return;
     verifying_.current = true;
     setVerifying(true);
-    setBadCode(false);
+    setBadCode(null);
     const { error } = await supabaseBrowser().auth.verifyOtp({ email, token: code, type: "email" });
     if (error) {
+      const problem = authProblem(error, "verify");
+      if (problem === "inactive") {
+        router.replace("/no-access");
+        return;
+      }
       // A fresh attempt is allowed, so release the lock.
       verifying_.current = false;
       setVerifying(false);
-      setBadCode(true);
+      setBadCode(problem);
       return;
     }
     // Success: the code is spent and we are navigating away. Keep the lock on
@@ -69,7 +81,9 @@ export function EmailLogin({ next = "/" }: { next?: string }) {
         <p>
           שלחנו מייל ל־<span dir="ltr">{email}</span>.
         </p>
-        <p className="text-sm text-muted">פותחים את הקישור שבו, בכל דפדפן. הוא בתוקף לשעה ולשימוש אחד.</p>
+        <p className="text-sm text-muted">
+          פותחים את הקישור שבו, בכל דפדפן. הוא בתוקף לזמן קצר ולשימוש אחד.
+        </p>
         <details className="rounded-xl bg-background border px-3 py-2">
           <summary className="text-sm cursor-pointer select-none">יש קוד במייל? אפשר להקליד אותו כאן</summary>
           <form onSubmit={verify} className="flex flex-col gap-3 mt-3">
@@ -77,8 +91,8 @@ export function EmailLogin({ next = "/" }: { next?: string }) {
               required
               autoComplete="one-time-code"
               inputMode="numeric"
-              pattern="[0-9]{6,8}"
-              maxLength={8}
+              pattern={`[0-9]{${otpLength}}`}
+              maxLength={otpLength}
               dir="ltr"
               value={code}
               onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
@@ -86,12 +100,12 @@ export function EmailLogin({ next = "/" }: { next?: string }) {
               className="border rounded-xl px-3 py-3 bg-surface text-center text-2xl tracking-[0.4em] font-mono focus:outline-2 focus:outline-accent"
             />
             <button
-              disabled={verifying || code.length < 6}
+              disabled={verifying || code.length < otpLength}
               className="rounded-xl bg-accent text-accent-foreground py-3 font-medium disabled:opacity-60"
             >
               {verifying ? "בודק…" : "כניסה"}
             </button>
-            {badCode && <p className="text-danger text-sm">הקוד לא נכון או שפג תוקפו.</p>}
+            {badCode && <p className="text-danger text-sm">{AUTH_MESSAGES[badCode]}</p>}
           </form>
         </details>
         <button
@@ -99,7 +113,7 @@ export function EmailLogin({ next = "/" }: { next?: string }) {
           onClick={() => {
             setState("idle");
             setCode("");
-            setBadCode(false);
+            setBadCode(null);
           }}
           className="text-sm text-muted py-1"
         >

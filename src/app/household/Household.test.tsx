@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }) }));
@@ -46,5 +46,23 @@ describe("Household", () => {
   it("has nothing to manage without a household", () => {
     render(<Household householdId={null} myRole={null} myUserId="me" />);
     expect(screen.getByText("אין משק בית לנהל.")).toBeTruthy();
+  });
+
+  it("removes someone only on the second tap", async () => {
+    render(<Household householdId="h1" myRole="owner" myUserId="me" />);
+    fireEvent.click(await screen.findByText("הסרה"));
+    expect(rpc).not.toHaveBeenCalledWith("remove_household_member", expect.anything());
+    fireEvent.click(screen.getByText("לאשר הסרה?"));
+    await waitFor(() =>
+      expect(rpc).toHaveBeenCalledWith("remove_household_member", { p_household_id: "h1", p_user_id: "other" }),
+    );
+  });
+
+  it("leaves only on the second tap", async () => {
+    render(<Household householdId="h1" myRole="member" myUserId="me" />);
+    fireEvent.click(screen.getByText("עזיבת משק הבית"));
+    expect(rpc).not.toHaveBeenCalledWith("leave_household", expect.anything());
+    fireEvent.click(screen.getByText(/לאשר עזיבה/));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith("leave_household", { p_household_id: "h1" }));
   });
 });

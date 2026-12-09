@@ -3,6 +3,8 @@
 
 #if defined(SCANNER_USB_HID)
 #include <EspUsbHost.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/message_buffer.h>
 
 /**
  * A USB barcode scanner, or the dongle of a wireless one, enumerates as a
@@ -30,8 +32,6 @@ class UsbHidScanner : public ScanSource {
   void onKey(const EspUsbHostKeyboardEvent &event);
 
   EspUsbHost host_;
-  // Written from the host's own task, read from loop(). Short and guarded, so
-  // a mutex would cost more than it protects.
   /**
    * Brings the host stack back up when no scanner has been seen for a while.
    *
@@ -43,14 +43,18 @@ class UsbHidScanner : public ScanSource {
    */
   void restartHostIfMissing();
 
-  volatile bool ready_ = false;
   volatile bool attached_ = false;
+  volatile bool everAttached_ = false;
   volatile uint32_t keys_ = 0;
   uint32_t restarts_ = 0;
   uint32_t lastSeenAt_ = 0;
   uint32_t nextRestartAt_ = 0;
   uint32_t restartBackoffS_ = 0;
+  // The barcode being typed: only ever touched by the USB host's task.
   String buffer_;
-  String complete_;
+  // Finished barcodes, one message each, from the USB task to loop(). The two
+  // used to share a String with no lock -- two tasks resizing one heap
+  // buffer, the classic way to corrupt a heap.
+  MessageBufferHandle_t finished_ = nullptr;
 };
 #endif

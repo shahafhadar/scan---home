@@ -8,14 +8,19 @@
 
 namespace {
 constexpr size_t kMaxBarcode = 64;
+// Room for a handful of barcodes if loop() falls behind (each message costs
+// its length plus a 4-byte header).
+constexpr size_t kFinishedBytes = 512;
 }  // namespace
 
 void UsbHidScanner::begin() {
   buffer_.reserve(kMaxBarcode);
+  if (!finished_) finished_ = xMessageBufferCreate(kFinishedBytes);
   host_.onKeyboard([this](const EspUsbHostKeyboardEvent &event) { onKey(event); });
 
   host_.onDeviceConnected([this](const EspUsbHostDeviceInfo &info) {
     attached_ = true;
+    everAttached_ = true;
     lastSeenAt_ = millis();
     restartBackoffS_ = 0;  // it came back; start over if it goes again
     LOG_I("usb", "attached: vid %04x pid %04x %s %s", info.vid, info.pid, info.manufacturer,
@@ -56,11 +61,12 @@ void UsbHidScanner::onKey(const EspUsbHostKeyboardEvent &event) {
   keys_ = keys_ + 1;
 
   if (HidKeymap::isEnter(event.keycode)) {
-    if (buffer_.length() > 0) {
-      complete_ = buffer_;
-      buffer_ = "";
-      ready_ = true;
+    if (buffer_.length() > 0 && finished_) {
+      // Never blocks: if loop() is that far behind, dropping a scan beats
+      // stalling the USB host.
+      xMessageBufferSend(finished_, buffer_.c_str(), buffer_.length(), 0);
     }
+    buffer_ = "";
     return;
   }
 
@@ -83,6 +89,10 @@ void UsbHidScanner::restartHostIfMissing() {
   const uint32_t now = millis();
   if (now - lastSeenAt_ < SCANNER_MISSING_BEFORE_RESTART_MS) return;
   if (nextRestartAt_ != 0 && now < nextRestartAt_) return;
+  // Nothing has ever been plugged in this boot (a Bluetooth-only home): a
+  // few tries, then leave the host up and listening rather than tearing it
+  // down and up every five minutes all day.
+  if (!everAttached_ && restarts_ >= SCANNER_RESTARTS_IF_NEVER_SEEN) return;
 
   restarts_++;
   Health::countUsbRestart();
@@ -107,10 +117,12 @@ bool UsbHidScanner::poll(String &barcode) {
   // and watch for a scanner that has gone away.
   restartHostIfMissing();
 
-  if (!ready_) return false;
-  barcode = complete_;
-  complete_ = "";
-  ready_ = false;
+  if (!finished_) return false;
+  char received[kMaxBarcode + 1];
+  const size_t length = xMessageBufferReceive(finished_, received, kMaxBarcode, 0);
+  if (length == 0) return false;
+  received[length] = '\0';
+  barcode = String(received);
   return true;
 }
 #endif

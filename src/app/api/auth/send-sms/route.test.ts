@@ -9,7 +9,6 @@ vi.mock("@/server/sms019", async (importOriginal) => ({
 const reserveOtpSend = vi.fn();
 vi.mock("@/server/otpBudget", () => ({
   reserveOtpSend: (...args: unknown[]) => reserveOtpSend(...args),
-  clientIp: () => null,
 }));
 const { POST } = await import("./route");
 

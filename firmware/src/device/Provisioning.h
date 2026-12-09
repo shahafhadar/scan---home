@@ -30,6 +30,14 @@ void loadCredentials(String &ssid, String &password);
 void saveCredentials(const String &ssid, const String &password);
 void clearCredentials();
 
+/**
+ * Whether the saved credentials have ever connected. New ones that fail are
+ * most likely a typo, and the setup page reopens for them; ones that have
+ * worked are kept and retried through any outage (core/Resilience.h).
+ */
+bool credentialsEverWorked();
+void markCredentialsWorked();
+
 void startPortal();
 void stopPortal();
 bool portalRunning();

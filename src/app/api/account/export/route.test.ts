@@ -39,6 +39,15 @@ describe("GET /api/account/export", () => {
     expect(selects.devices).not.toContain("pairing_code");
   });
 
+  it("includes the account's status, its household's scans and the invites it sent", async () => {
+    const body = (await (await GET()).json()) as Record<string, unknown>;
+    expect(body.profile).toEqual({ table: "profiles" });
+    expect(body.scans).toEqual([{ table: "scans" }]);
+    expect(body.household_invites).toEqual([{ table: "household_invites" }]);
+    // Never an invite's token: it is a key to the household.
+    expect(selects.household_invites).not.toContain("token");
+  });
+
   it("turns away a signed-out visitor", async () => {
     user = null;
     expect((await GET()).status).toBe(401);

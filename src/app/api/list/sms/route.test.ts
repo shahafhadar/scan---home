@@ -11,6 +11,7 @@ let user: FakeUser;
 let items: unknown[];
 let lists: unknown[];
 let allowed: boolean | null;
+let household: string | null;
 const reserve = vi.fn();
 
 // Just enough of the Supabase client for this route: a chain that ends in rows.
@@ -20,11 +21,19 @@ const table = (rows: () => unknown[]) => {
   chain.then = (resolve: (v: unknown) => void) => resolve({ data: rows(), error: null });
   return chain;
 };
+const refund = vi.fn();
+vi.mock("@/server/db", () => ({
+  query: (sql: string, params: unknown[]) => {
+    refund(sql, params);
+    return Promise.resolve([]);
+  },
+}));
 vi.mock("@/lib/supabase/server", () => ({
   supabaseServer: async () => ({
-    auth: { getUser: async () => ({ data: { user } }) },
+    auth: { getUser: async () => ({ data: { user: user ? { id: "u1", ...user } : null } }) },
     from: (name: string) => table(() => (name === "lists" ? lists : items)),
     rpc: async (name: string) => {
+      if (name === "my_current_household") return { data: household, error: null };
       reserve(name);
       return allowed === null ? { data: null, error: { message: "boom" } } : { data: allowed, error: null };
     },
@@ -40,6 +49,7 @@ const call = async () => {
 beforeEach(() => {
   sendSms.mockReset().mockResolvedValue("1");
   reserve.mockReset();
+  refund.mockReset();
   vi.stubEnv("SMS019_USERNAME", "acme");
   vi.stubEnv("SMS019_TOKEN", "t");
   vi.stubEnv("SMS019_SOURCE", "HomeOne");
@@ -48,6 +58,7 @@ beforeEach(() => {
   lists = [{ id: "l1" }];
   items = [{ name: "חלב", quantity: 2, unit: null, identified: true, barcode: "7290000066318" }];
   allowed = true;
+  household = "h1";
 });
 
 describe("POST /api/list/sms", () => {
@@ -103,10 +114,18 @@ describe("POST /api/list/sms", () => {
   it("reports a failed send, refunds the allowance, and keeps the number and list out of the log", async () => {
     sendSms.mockRejectedValue(new Error("019 said no"));
     expect(await call()).toEqual({ status: 502, body: { error: "send_failed" } });
-    // The reserved send is given back, so a provider failure costs nothing.
-    expect(reserve).toHaveBeenCalledWith("release_sms_send");
+    // The reserved send is given back by the server, for this person only,
+    // so a provider failure costs nothing -- and no RPC lets anyone refund.
+    expect(refund).toHaveBeenCalledWith(expect.stringContaining("refund_sms_send"), ["u1"]);
+    expect(reserve).not.toHaveBeenCalledWith("release_sms_send");
     const logged = JSON.stringify(vi.mocked(console.error).mock.calls);
     expect(logged).not.toContain("972501234567");
     expect(logged).not.toContain("חלב");
+  });
+
+  it("sends nothing when the person has no household to send from", async () => {
+    household = null;
+    expect(await call()).toEqual({ status: 404, body: { error: "no_list" } });
+    expect(sendSms).not.toHaveBeenCalled();
   });
 });
