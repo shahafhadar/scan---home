@@ -18,7 +18,7 @@
 #define SCANCART_HOST "https://api.scancart.example"
 #endif
 
-#define FIRMWARE_VERSION "1.4.0"
+#define FIRMWARE_VERSION "1.5.0"
 
 // The `otatest` build: an image that boots normally but never completes a
 // heartbeat, so it can never pass probation and the board has to roll itself
@@ -106,7 +106,26 @@ static_assert(scancartHostIsHttps(SCANCART_HOST),
 #define RETRY_BACKOFF_MAX_S 60
 
 #define WIFI_CONNECT_TIMEOUT_MS 20000
-#define WIFI_MAX_ATTEMPTS 3
+#define WIFI_MAX_ATTEMPTS 3  // only for credentials that never worked (core/Resilience.h)
+
+// The setup page on demand: a short press of the button (50ms-2s) opens it
+// for this long. It never opens by itself on a device whose WiFi has worked.
+#define SETUP_PRESS_MIN_MS 50
+#define SETUP_PRESS_MAX_MS 2000
+#define PORTAL_ON_DEMAND_MS (10UL * 60 * 1000)
+
+// Restarting to recover (core/Resilience.h). Memory short -- free heap or the
+// largest block below these -- for the grace period; or WiFi up and the
+// server silent, with the wait doubling per restart in a row up to the cap.
+#define RECOVERY_CHECK_INTERVAL_MS 10000
+#define RECOVERY_LOW_FREE_BYTES 20000
+#define RECOVERY_LOW_BLOCK_BYTES 12000
+#define RECOVERY_LOW_MEMORY_GRACE_MS (5UL * 60 * 1000)
+#define RECOVERY_NO_SERVER_MS (30UL * 60 * 1000)
+#define RECOVERY_NO_SERVER_MAX_MS (8UL * 60 * 60 * 1000)
+
+// A device in safe mode that has stayed up this long tries normal mode again.
+#define SAFE_MODE_RETRY_AFTER_MS (30UL * 60 * 1000)
 
 #define FACTORY_RESET_HOLD_MS 10000
 
@@ -147,13 +166,17 @@ static_assert(scancartHostIsHttps(SCANCART_HOST),
 // wrong with it, not with the person.
 #define SCANNER_MISSING_BEFORE_RESTART_MS 30000
 #define SCANNER_RESTART_MAX_BACKOFF_S 300
+// With no scanner seen since boot (a Bluetooth-only home, say), stop after a
+// few restarts: each one tears the USB host stack down and up again, and
+// hundreds of them in a day are a suspect in the heap running out.
+#define SCANNER_RESTARTS_IF_NEVER_SEEN 3
 
 #define HEALTH_SAMPLE_INTERVAL_MS 10000
 // One "[power]" line per window (platform/Power.h): what the cores, the radio
 // and the heap were doing. Five minutes smooths over single requests.
 #define POWER_REPORT_INTERVAL_MS 300000
 #define HEALTH_WARN_INTERVAL_MS 300000
-#define HEAP_CRITICAL_BYTES 40000
+#define HEAP_CRITICAL_BYTES 40000  // free heap *now*, not the lifetime low
 #define HEAP_MIN_BLOCK_BYTES 16000
 
 // Formatting a fresh 8MB filesystem takes a while. Past this we stop waiting

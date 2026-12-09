@@ -18,10 +18,12 @@
  */
 #include <Arduino.h>
 #include <ArduinoJson.h>
+#include <Preferences.h>
 #include <WiFi.h>
 #include <time.h>
 
 #include "core/BootInfo.h"
+#include "core/Resilience.h"
 #include "core/SafeMode.h"
 #include "core/SelfTest.h"
 #include "core/Watchdog.h"
@@ -89,6 +91,13 @@ uint32_t lastBarcodeAt = 0;
 uint32_t resetHeldSince = 0;
 uint32_t portalCloseAt = 0;
 
+// Restarting to recover (core/Resilience.h).
+Resilience::Monitor recovery({RECOVERY_LOW_FREE_BYTES, RECOVERY_LOW_BLOCK_BYTES, RECOVERY_LOW_MEMORY_GRACE_MS,
+                              RECOVERY_NO_SERVER_MS, RECOVERY_NO_SERVER_MAX_MS});
+uint32_t lastRecoveryCheck = 0;
+uint8_t noServerRestarts = 0;  // in a row, kept across boots
+bool noServerCountCleared = false;
+
 // The outcome of a command we ran, waiting to go out on the next heartbeat.
 // Only set for commands that do not reboot the board -- one that does has no
 // next heartbeat to carry the ack on.
@@ -96,6 +105,91 @@ String pendingAckId_;
 bool pendingAckFailed_ = false;
 
 void handleFactoryReset();
+
+uint8_t readNoServerRestarts() {
+  Preferences prefs;
+  if (!prefs.begin("recovery", false)) return 0;
+  const uint8_t n = prefs.getUChar("noserver", 0);
+  prefs.end();
+  return n;
+}
+
+void writeNoServerRestarts(uint8_t n) {
+  Preferences prefs;
+  if (!prefs.begin("recovery", false)) return;
+  prefs.putUChar("noserver", n);
+  prefs.end();
+}
+
+/**
+ * The cure for a device that looks alive but no longer works: memory that
+ * stayed too short for TLS, or a network stack that stopped reaching the
+ * server. A restart takes seconds and loses nothing -- unsent scans are on
+ * flash -- and it is a planned one, so it does not count towards safe mode.
+ */
+void restartToRecover(Resilience::Restart why) {
+  if (why == Resilience::Restart::NoServer) {
+    writeNoServerRestarts(noServerRestarts < 250 ? noServerRestarts + 1 : 250);
+    LOG_C("recover", Err::ServerUnreachable, "WiFi up but no server for %us; restarting",
+          static_cast<unsigned>((millis() - Health::lastServerSyncAt()) / 1000));
+  } else {
+    LOG_C("recover", Err::OutOfMemory, "memory short for %us (free %u, largest block %u); restarting",
+          static_cast<unsigned>(RECOVERY_LOW_MEMORY_GRACE_MS / 1000), static_cast<unsigned>(Health::freeHeap()),
+          static_cast<unsigned>(Health::largestFreeBlock()));
+  }
+  SafeMode::expectRestart();
+  delay(200);  // let the log line out
+  ESP.restart();
+}
+
+void watchForRecovery() {
+  const uint32_t now = millis();
+  if (now - lastRecoveryCheck < RECOVERY_CHECK_INTERVAL_MS) return;
+  lastRecoveryCheck = now;
+
+  // The server answered: the run of no-server restarts is over.
+  if (!noServerCountCleared && Health::everReachedServer()) {
+    noServerCountCleared = true;
+    if (noServerRestarts > 0) {
+      noServerRestarts = 0;
+      writeNoServerRestarts(0);
+    }
+  }
+
+  Resilience::Reading reading{};
+  reading.now = now;
+  reading.freeHeap = Health::freeHeap();
+  reading.largestBlock = Health::largestFreeBlock();
+  reading.wifiUp = WiFi.status() == WL_CONNECTED;
+  reading.everReachedServer = Health::everReachedServer();
+  reading.lastServerAt = Health::lastServerSyncAt();
+  reading.onProbation = Ota::onProbation();
+  reading.noServerRestarts = noServerRestarts;
+  const Resilience::Restart why = recovery.check(reading);
+  if (why != Resilience::Restart::None) restartToRecover(why);
+}
+
+/**
+ * The setup page, opened on request -- a short press of the button -- so the
+ * owner can move the device to another network. It closes by itself after a
+ * while. It is no longer opened by a WiFi outage: that left an open network
+ * up for anyone nearby every time the router rebooted.
+ */
+void openSetupOnDemand() {
+  if (!Provisioning::portalRunning()) {
+    LOG_I("portal", "opened from the button");
+    Provisioning::startPortal();
+  }
+  portalCloseAt = millis() + PORTAL_ON_DEMAND_MS;
+  Feedback::beepHint();
+}
+
+/**
+ * New WiFi details from the setup page, whenever it is open: first setup, or
+ * a move to another network. Checked here so a bad entry is refused while the
+ * person is still looking at the page.
+ */
+bool takeSetupSubmission(State &state);
 
 /**
  * Installs an offered update if this is a quiet moment for it (OtaPolicy has
@@ -265,14 +359,16 @@ void handleFactoryReset() {
       ESP.restart();
     }
   } else {
-#if defined(SCANNER_BLE)
     if (resetHeldSince != 0) {
       const uint32_t held = millis() - resetHeldSince;
+      // A short press: the setup page, to change networks.
+      if (held >= SETUP_PRESS_MIN_MS && held < SETUP_PRESS_MAX_MS) openSetupOnDemand();
+#if defined(SCANNER_BLE)
       if (held >= SCANNER_PAIR_HOLD_MS && held < SCANNER_PAIR_MAX_HOLD_MS) {
         bleScanner.startPairing();
       }
-    }
 #endif
+    }
     resetHeldSince = 0;
   }
 }
@@ -445,6 +541,26 @@ void handleCommand(const String &command) {
   }
 }
 
+bool takeSetupSubmission(State &current) {
+  String ssid, password;
+  if (!Provisioning::consumeSubmission(ssid, password)) return false;
+  if (!Validate::ssid(ssid) || !Validate::wifiPassword(password)) {
+    // Saving these would produce a device that fails to connect for a reason
+    // the page never mentions, and the person retypes the same thing.
+    LOG_W("wifi", Err::ConfigInvalid, "setup form rejected: bad ssid or passphrase");
+    Provisioning::setProgress(Provisioning::Progress::WifiFailed, "שם רשת או סיסמה לא תקינים");
+    return false;
+  }
+  Provisioning::saveCredentials(ssid, password);
+  Provisioning::setProgress(Provisioning::Progress::Connecting);
+  // A move to another network: leave the old one and start over with these.
+  if (WiFi.status() == WL_CONNECTED) WiFi.disconnect();
+  wifiRetry.reset();
+  portalCloseAt = 0;  // the page stays while this is tried
+  current = State::Connecting;
+  return true;
+}
+
 }  // namespace
 
 /**
@@ -467,6 +583,10 @@ void setup() {
   BootInfo::begin();
   SafeMode::begin();
   Health::begin();
+  noServerRestarts = readNoServerRestarts();
+  if (noServerRestarts > 0) {
+    LOG_W("recover", Err::None, "%u restart(s) in a row for an unreachable server", noServerRestarts);
+  }
 
   pinMode(PIN_FACTORY_RESET, INPUT_PULLUP);
   Feedback::begin();
@@ -517,18 +637,41 @@ void loop() {
   // the firmware is idle or halfway through connecting.
   pump();
 
-  // A boot counts as healthy once it has been up a while and has reached the
-  // server. Not at the end of setup(): firmware that crashes two minutes in
-  // would clear the counter every time and never reach safe mode.
-  if (claimed && millis() > HEALTHY_AFTER_MS) {
-    SafeMode::markHealthy();
-    Health::settled();
+  // A boot counts as healthy once it has stayed up a while. Not at the end
+  // of setup(): firmware that crashes two minutes in would clear the counter
+  // every time and never reach safe mode. Not "once paired" either: a device
+  // switched on while unpaired or offline is not crashing, and five such
+  // power cycles used to put a working device into safe mode. A bad update is
+  // caught separately, by its probation (ota/Ota.h).
+  if (millis() > HEALTHY_AFTER_MS) SafeMode::markHealthy();
+  if (claimed && millis() > HEALTHY_AFTER_MS) Health::settled();
+
+  // Safe mode is for getting repaired, not for staying in: after a long
+  // healthy stretch, try a normal boot again.
+  if (SafeMode::active() && millis() > SAFE_MODE_RETRY_AFTER_MS) {
+    LOG_W("safe", Err::None, "healthy in safe mode for %us; trying a normal boot",
+          static_cast<unsigned>(SAFE_MODE_RETRY_AFTER_MS / 1000));
+    SafeMode::expectRestart();
+    delay(200);
+    ESP.restart();
   }
 
   // Confirms a new image once it has proved itself, or rolls the device back
   // if it never does. Runs before the state machine so a firmware that hangs
   // somewhere below still gets rolled back.
   Ota::tick();
+
+  watchForRecovery();
+
+  // The setup page, outside first setup: take new details whenever they come,
+  // and close an on-request page when its time is up.
+  if (state != State::Portal && Provisioning::portalRunning()) {
+    takeSetupSubmission(state);
+    if (portalCloseAt != 0 && millis() > portalCloseAt) {
+      Provisioning::stopPortal();
+      portalCloseAt = 0;
+    }
+  }
 
   if (SafeMode::active()) {
     // Only the parts that let someone fix this device from elsewhere.
@@ -550,21 +693,7 @@ void loop() {
       if (!Provisioning::portalRunning()) Provisioning::startPortal();
       Provisioning::tick();
 
-      String ssid, password;
-      if (Provisioning::consumeSubmission(ssid, password)) {
-        if (!Validate::ssid(ssid) || !Validate::wifiPassword(password)) {
-          // Saving these would produce a device that fails to connect for a
-          // reason the page never mentions, and the person retypes the same
-          // thing. Say so while they are still standing there.
-          LOG_W("wifi", Err::ConfigInvalid, "setup form rejected: bad ssid or passphrase");
-          Provisioning::setProgress(Provisioning::Progress::WifiFailed,
-                                    "שם רשת או סיסמה לא תקינים");
-          break;
-        }
-        Provisioning::saveCredentials(ssid, password);
-        Provisioning::setProgress(Provisioning::Progress::Connecting);
-        state = State::Connecting;
-      }
+      takeSetupSubmission(state);
       break;
     }
 
@@ -578,6 +707,7 @@ void loop() {
 
       if (connectWifi()) {
         wifiRetry.succeeded();
+        Provisioning::markCredentialsWorked();
         if (wifiRetry.attempts() > 0) Health::countWifiReconnect();
         Provisioning::setProgress(Provisioning::Progress::SyncingTime);
         state = State::SyncTime;
@@ -587,17 +717,19 @@ void loop() {
       wifiRetry.failed();
       Health::countError(Err::WifiConnectFailed);
 
-      if (wifiRetry.attempts() >= WIFI_MAX_ATTEMPTS) {
-        // Almost always a mistyped password or a network that has moved on.
-        // The portal stays up and says so, rather than leaving a blinking LED
-        // as the only clue.
-        LOG_W("wifi", Err::WifiConnectFailed, "%u attempts failed; reopening setup",
-              wifiRetry.attempts());
-        wifiRetry.reset();
-        Provisioning::clearCredentials();
-        if (!Provisioning::portalRunning()) Provisioning::startPortal();
+      if (Resilience::offerSetupAfterFailure(wifiRetry.attempts(), Provisioning::credentialsEverWorked(),
+                                             WIFI_MAX_ATTEMPTS)) {
+        // New details that have never worked: almost always a typo. The page
+        // stays up and says so, the details are kept, and the device keeps
+        // trying them in case the network was only slow to appear.
+        if (!Provisioning::portalRunning()) {
+          LOG_W("wifi", Err::WifiConnectFailed, "%u attempts failed with new details; setup page open",
+                wifiRetry.attempts());
+          Provisioning::startPortal();
+        }
+        portalCloseAt = 0;
         Provisioning::setProgress(Provisioning::Progress::WifiFailed);
-        state = State::Portal;
+        Feedback::setState(Feedback::State::Error);
       } else {
         LOG_W("wifi", Err::WifiConnectFailed, "attempt %u failed, next in %us",
               wifiRetry.attempts(), wifiRetry.currentDelaySeconds());
@@ -607,6 +739,10 @@ void loop() {
     }
 
     case State::SyncTime:
+      if (WiFi.status() != WL_CONNECTED) {
+        state = State::Connecting;
+        break;
+      }
       if (!timeRetry.ready()) break;
 
       if (syncTime()) {
@@ -621,6 +757,10 @@ void loop() {
       break;
 
     case State::Registering: {
+      if (WiFi.status() != WL_CONNECTED) {
+        state = State::Connecting;
+        break;
+      }
       if (!serverRetry.ready()) break;
 
       // After a factory reset, first have the server forget the household.
@@ -684,6 +824,10 @@ void loop() {
     }
 
     case State::WaitingToPair: {
+      if (WiFi.status() != WL_CONNECTED) {
+        state = State::Connecting;
+        break;
+      }
       Feedback::setState(Feedback::State::WaitingToPair);
       Provisioning::tick();
 

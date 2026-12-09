@@ -14,13 +14,19 @@
  */
 class BoundedBody {
  public:
-  BoundedBody(String &out, size_t limit) : out_(out), limit_(limit) { out_ = ""; }
+  // The whole cap up front: one allocation per reply. Appending a byte at a
+  // time grew the string -- and fragmented the heap -- hundreds of times per
+  // request, every minute, on a board whose failures were heap failures.
+  BoundedBody(String &out, size_t limit) : out_(out), limit_(limit) {
+    out_ = "";
+    out_.reserve(limit);
+  }
 
   /** Takes as much of `data` as fits. Returns how many bytes were taken. */
   size_t append(const uint8_t *data, size_t length) {
     const size_t room = limit_ - out_.length();
     const size_t take = length < room ? length : room;
-    for (size_t i = 0; i < take; i++) out_ += static_cast<char>(data[i]);
+    if (take > 0) out_.concat(reinterpret_cast<const char *>(data), static_cast<unsigned int>(take));
     if (take < length) overflowed_ = true;
     return take;
   }
