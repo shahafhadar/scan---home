@@ -24,7 +24,8 @@
 | `DATABASE_CA_CERT` | תעודה | Vercel. מאמת את ה-TLS לבסיס הנתונים |
 | `SMS019_USERNAME`, `SMS019_TOKEN`, `SMS019_SOURCE` | **סוד** | Vercel |
 | `SEND_SMS_HOOK_SECRET` | **סוד** | Vercel, ואותו ערך ב-hook של Supabase Auth |
-| `OTP_PEPPER` | **סוד** | Vercel. בלעדיו מגבלת ה-OTP לכל מספר כבויה |
+| `OTP_PEPPER` | **סוד** | Vercel. רשות: בלעדיו ה-pepper נגזר מסוד ה-hook |
+| `NEXT_PUBLIC_OTP_LENGTH` | הגדרה | Vercel. אורך הקוד (6–10). חייב להיות שווה להגדרה ב-Supabase |
 | `NEXT_PUBLIC_SMS_LOGIN` | דגל | Vercel |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | ציבורי | Vercel. הסוד המתאים ב-Supabase Auth ← Captcha |
 | `OPEN_FOOD_FACTS` | דגל | Vercel |
@@ -38,6 +39,8 @@
 - **Authentication ← Attack Protection:** ‏captcha (‏Turnstile). מפעילים **רק יחד** עם
   `NEXT_PUBLIC_TURNSTILE_SITE_KEY`. אחד בלי השני שובר את ההתחברות.
 - **Authentication ← URL Configuration:** ה-Site URL וה-redirect URLs של הסביבה.
+- **תוקף הקודים, האורך שלהם, הסשנים, וה-hook שחוסם חשבון לא פעיל:** הרשימה עם
+  הערכים ב-[`auth-hardening.md`](../auth-hardening.md#הגדרות-ב-supabase-רק-הבעלים).
 
 ## הוספת משתנה חדש
 

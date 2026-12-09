@@ -26,7 +26,7 @@ they exist; items marked *manual* need a live Supabase/preview to confirm.
 | Scenario | Handled by | Result | Test |
 |---|---|---|---|
 | Resend cooldown | app (30s UI) + provider (server cooldown) | button disabled; provider enforces | manual |
-| Rapid / concurrent requests, multi-tab, direct API | DB `reserve_otp_send` + provider | per-number 1/30s, 5/hr, 10/day; per-IP 20/hr | `otpBudget.test.ts` |
+| Rapid / concurrent requests, multi-tab, direct API | DB `reserve_otp_send` + provider | per-number 1/30s, 5/hr, 10/day; service-wide 200 SMS/hr (no per-IP: the hook only sees Supabase's IP) | `otpBudget.test.ts` |
 | Provider/gateway failure, delayed delivery | app | 019 errors are generic; nothing claims delivery that only was accepted | `sms019.test.ts`, `send-sms/route.test.ts` |
 
 ## Abuse / cost
