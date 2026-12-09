@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { CommandButton } from "@/app/devices/CommandButton";
+import { ago, isOnline } from "@/lib/deviceStatus";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
 type Device = {
@@ -56,16 +57,6 @@ export const updateStatus = (d: Pick<Device, "firmware_version" | "ota_state" | 
   return "מעודכנת";
 };
 
-const isOnline = (lastSeen: string | null): boolean => lastSeen !== null && Date.now() - new Date(lastSeen).getTime() < 3 * 60_000;
-
-const ago = (iso: string | null): string => {
-  if (!iso) return "אף פעם";
-  const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
-  if (minutes < 1) return "עכשיו";
-  if (minutes < 60) return `לפני ${minutes} דק׳`;
-  if (minutes < 60 * 24) return `לפני ${Math.round(minutes / 60)} שע׳`;
-  return new Date(iso).toLocaleDateString("he-IL");
-};
 
 export function DeviceDetail({ deviceId }: { deviceId: string }) {
   const supabase = supabaseBrowser();
@@ -145,9 +136,16 @@ export function DeviceDetail({ deviceId }: { deviceId: string }) {
 
       {canAct && (
         <form onSubmit={rename} className="rounded-2xl bg-surface border p-4 shadow-sm flex flex-col gap-2">
-          <label className="text-sm text-muted">שם המכשיר</label>
+          <label htmlFor="device-name" className="text-sm text-muted">
+            שם המכשיר
+          </label>
           <div className="flex gap-2">
-            <input value={name} onChange={(e) => setName(e.target.value)} className="flex-1 border rounded-lg px-3 py-2 bg-background" />
+            <input
+              id="device-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="flex-1 min-w-0 border rounded-lg px-3 py-2 bg-background text-base"
+            />
             <button className="rounded-lg bg-accent text-accent-foreground px-4 font-medium">שמירה</button>
           </div>
           {savedName && <p className="text-accent text-sm">נשמר ✓</p>}

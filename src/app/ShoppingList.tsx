@@ -13,6 +13,7 @@ export type Item = {
   status: "pending" | "purchased" | "removed";
   identified: boolean;
   note: string | null;
+  created_at: string;
   updated_at: string;
 };
 
@@ -26,7 +27,13 @@ export const applyChange = (items: Item[], incoming: Item, listId: string): Item
   return incoming.list_id === listId && incoming.status !== "removed" ? [incoming, ...rest] : rest;
 };
 
-const sorted = (items: Item[]) => [...items].sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+/**
+ * Newest first, by when the item was added -- not when it last changed. By
+ * last change, tapping + moved the row to the top, out from under the thumb
+ * that tapped it. Exported for tests.
+ */
+export const sorted = (items: Item[]) =>
+  [...items].sort((a, b) => b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id));
 
 export function ShoppingList() {
   const supabase = supabaseBrowser();
@@ -37,12 +44,17 @@ export function ShoppingList() {
   const [live, setLive] = useState(false);
   // A viewer sees the list but changes nothing; the database refuses anyway.
   const [readOnly, setReadOnly] = useState(false);
+  // Nothing is "empty" until the first answer.
+  const [loaded, setLoaded] = useState(false);
+  // The item just taken off with "−", for a few seconds, so it can come back.
+  const [removed, setRemoved] = useState<Item | null>(null);
 
   const load = useCallback(async () => {
     // The household the person is working in -- not whichever came first.
     const { data: household, error: householdError } = await supabase.rpc("my_current_household");
     if (householdError || !household) {
       setError("לא נמצאה רשימה פעילה");
+      setLoaded(true);
       return;
     }
     const [{ data: lists, error: listError }, { data: role }] = await Promise.all([
@@ -57,6 +69,7 @@ export function ShoppingList() {
     ]);
     if (listError || !lists?.[0]) {
       setError("לא נמצאה רשימה פעילה");
+      setLoaded(true);
       return;
     }
     setReadOnly(role === "viewer");
@@ -65,11 +78,12 @@ export function ShoppingList() {
     setList((current) => (current?.id === lists[0].id ? current : lists[0]));
     const { data, error: itemsError } = await supabase
       .from("list_items")
-      .select("id, list_id, barcode, name, quantity, unit, status, identified, note, updated_at")
+      .select("id, list_id, barcode, name, quantity, unit, status, identified, note, created_at, updated_at")
       .eq("list_id", lists[0].id)
       .neq("status", "removed");
     if (itemsError) setError("טעינת הרשימה נכשלה");
     else setItems(data as Item[]);
+    setLoaded(true);
   }, [supabase]);
 
   useEffect(() => {
@@ -115,6 +129,24 @@ export function ShoppingList() {
     }
   };
 
+  // Taking the last one off removes the item. That is one tap with no
+  // question asked, so it can be undone for a few seconds instead.
+  const remove = async (item: Item) => {
+    setRemoved(item);
+    await update(item, { status: "removed" });
+  };
+  useEffect(() => {
+    if (!removed) return;
+    const timer = setTimeout(() => setRemoved(null), 6000);
+    return () => clearTimeout(timer);
+  }, [removed]);
+  const undoRemove = async () => {
+    if (!removed) return;
+    const item = removed;
+    setRemoved(null);
+    await update(item, { status: "pending" });
+  };
+
   const add = async (event: React.FormEvent) => {
     event.preventDefault();
     const name = newName.trim();
@@ -158,9 +190,22 @@ export function ShoppingList() {
       </header>
 
       {error && (
-        <button className="mb-3 w-full text-start text-danger text-sm rounded-xl bg-surface border p-3" onClick={() => setError(null)}>
+        <button
+          role="alert"
+          className="mb-3 w-full text-start text-danger text-sm rounded-xl bg-surface border p-3"
+          onClick={() => setError(null)}
+        >
           {error}
         </button>
+      )}
+
+      {removed && (
+        <div role="status" className="mb-3 flex items-center justify-between gap-3 rounded-xl bg-surface border p-3 text-sm">
+          <span className="truncate">הוסר: {removed.name}</span>
+          <button onClick={() => void undoRemove()} className="text-accent font-medium shrink-0">
+            ביטול
+          </button>
+        </div>
       )}
 
       {readOnly && (
@@ -178,6 +223,7 @@ export function ShoppingList() {
           <input
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
+            aria-label="הוספת פריט לרשימה"
             placeholder="להוסיף ידנית, למשל עגבניות"
             enterKeyHint="send"
             className="flex-1 min-w-0 border rounded-xl px-3 py-3 bg-background md:bg-surface focus:outline-2 focus:outline-accent"
@@ -187,7 +233,9 @@ export function ShoppingList() {
       </form>
       )}
 
-      {pending.length === 0 && (
+      {!loaded && <p className="text-muted mb-3">טוען…</p>}
+
+      {loaded && pending.length === 0 && (
         <div className="rounded-2xl bg-surface border p-8 text-center shadow-sm">
           <div className="text-4xl mb-2" aria-hidden="true">🛒</div>
           <p className="font-medium">הרשימה ריקה</p>
@@ -217,6 +265,7 @@ export function ShoppingList() {
                     value={nameDraft}
                     onChange={(e) => setNameDraft(e.target.value)}
                     onBlur={() => !nameDraft.trim() && setNaming(null)}
+                    aria-label="שם המוצר"
                     placeholder="שם המוצר"
                     enterKeyHint="done"
                     className="flex-1 min-w-0 border rounded-lg px-2 py-1.5 bg-background"
@@ -244,7 +293,7 @@ export function ShoppingList() {
               <button
                 aria-label="פחות"
                 disabled={readOnly}
-                onClick={() => (item.quantity > 1 ? update(item, { quantity: item.quantity - 1 }) : update(item, { status: "removed" }))}
+                onClick={() => (item.quantity > 1 ? update(item, { quantity: item.quantity - 1 }) : remove(item))}
                 className="size-9 rounded-full bg-surface border text-lg"
               >
                 −

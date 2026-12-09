@@ -32,13 +32,7 @@ export function Account({ email, phone, recentAuth }: { email: string | null; ph
         בני הבית והרשאות
       </Link>
 
-      <a
-        href="/api/account/export"
-        className="rounded-xl border py-3 font-medium text-center"
-        download="scan-home-export.json"
-      >
-        הורדת הנתונים שלי
-      </a>
+      <ExportButton />
 
       <button onClick={() => void signOut("local")} className="rounded-xl border py-3 font-medium">
         יציאה
@@ -472,5 +466,50 @@ function Reverify({ identity, onDone }: { identity: Identity; onDone: () => void
       )}
       {problem && <p className="text-danger text-sm">{problem}</p>}
     </div>
+  );
+}
+
+/**
+ * "Download my data". Fetched rather than linked: a plain link to an expired
+ * session saved an error message as the download. This sends the person to
+ * sign in and back instead, and says so when the export fails.
+ */
+function ExportButton() {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const download = async () => {
+    setBusy(true);
+    setProblem(null);
+    const response = await fetch("/api/account/export").catch(() => null);
+    setBusy(false);
+    if (response?.status === 401) {
+      router.replace("/login?next=%2Faccount");
+      return;
+    }
+    if (!response?.ok) {
+      setProblem("ההורדה נכשלה. נסו שוב בעוד רגע.");
+      return;
+    }
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "scan-home-export.json";
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <>
+      <button onClick={() => void download()} disabled={busy} className="rounded-xl border py-3 font-medium disabled:opacity-60">
+        {busy ? "מכין…" : "הורדת הנתונים שלי"}
+      </button>
+      {problem && (
+        <p role="alert" className="text-danger text-sm">
+          {problem}
+        </p>
+      )}
+    </>
   );
 }
