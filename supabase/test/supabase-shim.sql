@@ -12,6 +12,8 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN CREATE ROLE anon NOLOGIN; END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN CREATE ROLE service_role NOLOGIN BYPASSRLS; END IF;
+  -- The role GoTrue runs its auth hooks as.
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'supabase_auth_admin') THEN CREATE ROLE supabase_auth_admin NOLOGIN; END IF;
 END
 $$;
 
@@ -20,9 +22,24 @@ GRANT USAGE ON SCHEMA auth TO anon, authenticated, service_role;
 GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
 
 CREATE TABLE IF NOT EXISTS auth.users (
+  id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  email              text UNIQUE,
+  email_confirmed_at timestamptz,
+  phone              text UNIQUE,
+  phone_confirmed_at timestamptz,
+  created_at         timestamptz NOT NULL DEFAULT now()
+);
+
+-- GoTrue's sessions: one row per signed-in device. Signing out deletes the
+-- row (and its refresh tokens); every access token names its row in the
+-- session_id claim.
+CREATE TABLE IF NOT EXISTS auth.sessions (
   id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  email      text UNIQUE,
-  created_at timestamptz NOT NULL DEFAULT now()
+  user_id    uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  not_after  timestamptz,
+  user_agent text
 );
 
 CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid
