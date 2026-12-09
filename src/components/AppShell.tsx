@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Logo } from "./Logo";
+import { SessionWatcher } from "./SessionWatcher";
 
 export type Section = "list" | "devices" | "account";
 
@@ -55,6 +56,7 @@ const tabs: { id: Section; href: string; label: string; icon: React.ReactNode }[
 export function AppShell({ current, children }: { current: Section; children: React.ReactNode }) {
   return (
     <div className="min-h-dvh">
+      <SessionWatcher />
       <header className="border-b bg-surface/80 backdrop-blur md:sticky md:top-0 md:z-20">
         <div className="mx-auto flex max-w-lg md:max-w-3xl items-center gap-3 px-4 safe-top pb-3">
           <Link href="/" className="flex items-center gap-2 me-auto">
