@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { authenticateDevice, json } from "@/server/deviceAuth";
-import { ingestScan, scanSchema, type ScanOutcome } from "@/server/scans";
+import { BATCH_LOOKUP_BUDGET_MS, ingestScan, scanSchema, type ScanOutcome } from "@/server/scans";
 
 export const dynamic = "force-dynamic";
+
 
 /**
  * Queue flush after the network comes back. Each entry is processed on its
@@ -25,6 +26,7 @@ export async function POST(request: Request): Promise<Response> {
 
   type Failed = { scan_id: string | null; status: "error"; error: string };
   const results: (ScanOutcome | Failed)[] = [];
+  const lookupsUntil = Date.now() + BATCH_LOOKUP_BUDGET_MS;
   for (const entry of parsed.data.scans) {
     const scan = scanSchema.safeParse(entry);
     if (!scan.success) {
@@ -33,9 +35,9 @@ export async function POST(request: Request): Promise<Response> {
       continue;
     }
     try {
-      results.push(await ingestScan(auth.device, scan.data));
+      results.push(await ingestScan(auth.device, scan.data, { lookup: Date.now() < lookupsUntil }));
     } catch (error) {
-      console.error("batch scan failed", scan.data.scan_id, error);
+      console.error("batch scan failed", scan.data.scan_id, error instanceof Error ? error.message : "unexpected failure");
       results.push({ scan_id: scan.data.scan_id, status: "error", error: "ingest failed" });
     }
   }

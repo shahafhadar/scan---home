@@ -30,6 +30,6 @@ npm run fake-device -- burst   # a pretend scanner against SCAN_HOME_URL
 - `main` and `develop` are protected: changes go through pull requests, and merging requires the `Lint, typecheck, test, build` check to pass.
 - Environment variables live in Vercel (Project → Settings → Environment Variables),
   set separately for Preview and Production. See `.env.example` for the list.
-- Health check: `GET /api/health` → `{"status":"ok"}`.
+- Health check: `GET /api/health` → `{"status":"ok","database":"ok"}` (200), or `503` with `"degraded"` when the database does not answer.
 - Full guide (Hebrew): [`docs/ci-cd.md`](docs/ci-cd.md). Weekly backups: `.github/workflows/backup.yml`.
 - Step-by-step processes (release, migrations, device cards, the board, environments): [`docs/processes/`](docs/processes/README.md). Working rules: [`CLAUDE.md`](CLAUDE.md).
