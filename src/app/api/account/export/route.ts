@@ -17,7 +17,7 @@ export async function GET() {
   const user = data.user;
   if (!user) return Response.json({ error: "signed_out" }, { status: 401 });
 
-  const [households, members, lists, items, devices, productNames] = await Promise.all([
+  const [households, members, lists, items, devices, productNames, profile, scans, invites] = await Promise.all([
     supabase.from("households").select("*"),
     supabase.from("household_members").select("*"),
     supabase.from("lists").select("*"),
@@ -25,6 +25,12 @@ export async function GET() {
     // Never the device secret or pairing code.
     supabase.from("devices").select("id, serial, name, status, firmware_version, last_seen_at, created_at"),
     supabase.from("household_products").select("*"),
+    // Their own account state.
+    supabase.from("profiles").select("status, created_at, updated_at, current_household_id"),
+    // What their household's scanners scanned (RLS: only their households).
+    supabase.from("scans").select("scan_id, device_id, barcode, scanned_at, received_at, was_queued, list_item_id"),
+    // Pending invites they sent (RLS: owners only).
+    supabase.from("household_invites").select("household_id, email, role, created_at, expires_at, used_at"),
   ]);
 
   const payload = {
@@ -36,6 +42,9 @@ export async function GET() {
     list_items: items.data ?? [],
     devices: devices.data ?? [],
     household_products: productNames.data ?? [],
+    profile: profile.data?.[0] ?? null,
+    scans: scans.data ?? [],
+    household_invites: invites.data ?? [],
   };
 
   await recordSecurityEvent("account_exported", { userId: user.id });

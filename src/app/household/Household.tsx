@@ -29,12 +29,16 @@ export function Household({
   const [role, setRole] = useState<"member" | "viewer">("member");
   const [link, setLink] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  // Removing someone, or leaving, takes a second tap: no undo for either.
+  const [confirming, setConfirming] = useState<string | null>(null);
   const isOwner = myRole === "owner";
 
   const load = useCallback(async () => {
     if (!householdId) return;
     const { data: m } = await supabase.rpc("list_household_members", { p_household_id: householdId });
     setMembers((m ?? []) as Member[]);
+    setLoaded(true);
     const { data: inv } = await supabase
       .from("household_invites")
       .select("token,email,role")
@@ -73,6 +77,11 @@ export function Household({
   };
 
   const leave = async () => {
+    if (confirming !== "leave") {
+      setConfirming("leave");
+      return;
+    }
+    setConfirming(null);
     const { error } = await supabase.rpc("leave_household", { p_household_id: householdId });
     if (error) {
       setProblem("לא ניתן לעזוב (ייתכן שאתם הבעלים היחידים).");
@@ -116,6 +125,7 @@ export function Household({
 
       <div className="rounded-2xl bg-surface border p-4 shadow-sm">
         <h2 className="font-bold mb-2">חברים</h2>
+        {!loaded && <p className="text-muted text-sm">טוען…</p>}
         <ul className="flex flex-col gap-2">
           {members.map((m) => (
             <li key={m.user_id} className="flex items-center justify-between gap-2">
@@ -126,19 +136,27 @@ export function Household({
               {isOwner && m.user_id !== myUserId ? (
                 <span className="flex items-center gap-2">
                   <select
+                    aria-label={`התפקיד של ${m.email}`}
                     value={m.role}
                     onChange={(e) => void act(supabase.rpc("set_member_role", { p_household_id: householdId, p_user_id: m.user_id, p_role: e.target.value }), "שינוי התפקיד נכשל")}
-                    className="border rounded-lg px-2 py-1 text-sm bg-background"
+                    className="border rounded-lg px-2 py-1 text-base bg-background"
                   >
                     <option value="owner">בעלים</option>
                     <option value="member">חבר</option>
                     <option value="viewer">צופה</option>
                   </select>
                   <button
-                    onClick={() => void act(supabase.rpc("remove_household_member", { p_household_id: householdId, p_user_id: m.user_id }), "ההסרה נכשלה")}
+                    onClick={() => {
+                      if (confirming !== m.user_id) {
+                        setConfirming(m.user_id);
+                        return;
+                      }
+                      setConfirming(null);
+                      void act(supabase.rpc("remove_household_member", { p_household_id: householdId, p_user_id: m.user_id }), "ההסרה נכשלה");
+                    }}
                     className="text-danger text-sm"
                   >
-                    הסרה
+                    {confirming === m.user_id ? "לאשר הסרה?" : "הסרה"}
                   </button>
                 </span>
               ) : (
@@ -157,13 +175,19 @@ export function Household({
               type="email"
               required
               dir="ltr"
+              aria-label="המייל של מי שמזמינים"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="name@example.com"
               className="border rounded-xl px-3 py-2 bg-background"
             />
             <div className="flex gap-2">
-              <select value={role} onChange={(e) => setRole(e.target.value as "member" | "viewer")} className="border rounded-xl px-3 py-2 bg-background">
+              <select
+                aria-label="התפקיד של המוזמן"
+                value={role}
+                onChange={(e) => setRole(e.target.value as "member" | "viewer")}
+                className="border rounded-xl px-3 py-2 bg-background text-base"
+              >
                 <option value="member">חבר (יכול לסרוק ולשלוט)</option>
                 <option value="viewer">צופה (צפייה בלבד)</option>
               </select>
@@ -194,7 +218,7 @@ export function Household({
       )}
 
       <button onClick={leave} className="rounded-xl border py-3 font-medium self-start px-6">
-        עזיבת משק הבית
+        {confirming === "leave" ? "לאשר עזיבה? (אין דרך חזרה בלי הזמנה חדשה)" : "עזיבת משק הבית"}
       </button>
       {problem && <p className="text-danger text-sm">{problem}</p>}
     </section>

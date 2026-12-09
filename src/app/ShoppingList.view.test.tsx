@@ -1,14 +1,19 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 let role: string;
 const listQueries: Record<string, unknown>[] = [];
-const items = [{ id: "i1", list_id: "l1", barcode: null, name: "חלב", quantity: 1, unit: null, status: "pending", identified: true, note: null, updated_at: "2026-12-10T10:00:00Z" }];
+const items = [{ id: "i1", list_id: "l1", barcode: null, name: "חלב", quantity: 1, unit: null, status: "pending", identified: true, note: null, created_at: "2026-12-10T09:00:00Z", updated_at: "2026-12-10T10:00:00Z" }];
 
+const updates: Record<string, unknown>[] = [];
 const query = (table: string) => {
   const filters: Record<string, unknown> = {};
   const chain: Record<string, unknown> = {};
   for (const m of ["select", "is", "limit", "neq", "order"]) chain[m] = () => chain;
+  chain.update = (patch: Record<string, unknown>) => {
+    updates.push(patch);
+    return chain;
+  };
   chain.eq = (column: string, value: unknown) => {
     filters[column] = value;
     return chain;
@@ -36,6 +41,7 @@ const { ShoppingList } = await import("./ShoppingList");
 beforeEach(() => {
   role = "member";
   listQueries.length = 0;
+  updates.length = 0;
 });
 afterEach(() => cleanup());
 
@@ -62,5 +68,20 @@ describe("ShoppingList and the household", () => {
     expect((screen.getByLabelText("עוד") as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByLabelText("פחות") as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByLabelText("נקנה: חלב") as HTMLInputElement).disabled).toBe(true);
+  });
+
+  it("says it is loading, not that the list is empty, before the first answer", () => {
+    render(<ShoppingList />);
+    expect(screen.getByText("טוען…")).toBeTruthy();
+    expect(screen.queryByText("הרשימה ריקה")).toBeNull();
+  });
+
+  it("lets a removed item come back", async () => {
+    render(<ShoppingList />);
+    await screen.findByText("חלב");
+    fireEvent.click(screen.getByLabelText("פחות")); // quantity 1: removes it
+    expect(await screen.findByText("הוסר: חלב")).toBeTruthy();
+    fireEvent.click(screen.getByText("ביטול"));
+    await waitFor(() => expect(updates).toEqual([{ status: "removed" }, { status: "pending" }]));
   });
 });

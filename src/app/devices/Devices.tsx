@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { ago, isOnline } from "@/lib/deviceStatus";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { PairPanel } from "./PairPanel";
 import { LocateButton } from "./LocateButton";
@@ -32,28 +33,25 @@ const COLUMNS =
   "uptime_seconds, free_heap, min_heap, queue_size, queue_dropped, error_count, wifi_reconnects, usb_restarts, " +
   "safe_mode, reset_reason";
 
-/** Online means a heartbeat or a scan in the last three minutes (heartbeats come every minute). */
-export const isOnline = (lastSeen: string | null, now = Date.now()): boolean =>
-  lastSeen !== null && now - new Date(lastSeen).getTime() < 3 * 60_000;
-
-const ago = (iso: string | null): string => {
-  if (!iso) return "אף פעם";
-  const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
-  if (minutes < 1) return "עכשיו";
-  if (minutes < 60) return `לפני ${minutes} דק׳`;
-  if (minutes < 60 * 24) return `לפני ${Math.round(minutes / 60)} שע׳`;
-  return new Date(iso).toLocaleDateString("he-IL");
-};
 
 export function Devices() {
   const supabase = supabaseBrowser();
   const [devices, setDevices] = useState<Device[]>([]);
+  // Nothing is "empty" until the first answer: before it, "no devices yet"
+  // was shown to people who had several.
+  const [loaded, setLoaded] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [code, setCode] = useState("");
   const [message, setMessage] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from("devices").select(COLUMNS).order("created_at");
-    if (data) setDevices(data as unknown as Device[]);
+    const { data, error } = await supabase.from("devices").select(COLUMNS).order("created_at");
+    if (error) setLoadFailed(true);
+    else {
+      setLoadFailed(false);
+      setDevices((data ?? []) as unknown as Device[]);
+    }
+    setLoaded(true);
   }, [supabase]);
 
   // Telemetry arrives once a minute; polling every 30 seconds is plenty.
@@ -133,7 +131,16 @@ export function Devices() {
             פתרון תקלות
           </Link>
         </div>
-        {devices.length === 0 && <p className="text-muted">עוד אין מכשירים.</p>}
+        {!loaded && <p className="text-muted">טוען…</p>}
+        {loadFailed && (
+          <p role="alert" className="text-danger text-sm">
+            טעינת המכשירים נכשלה.{" "}
+            <button onClick={() => void load()} className="underline">
+              לנסות שוב
+            </button>
+          </p>
+        )}
+        {loaded && !loadFailed && devices.length === 0 && <p className="text-muted">עוד אין מכשירים.</p>}
         <ul className="flex flex-col gap-3">
           {devices.map((d) => {
             const online = isOnline(d.last_seen_at);
