@@ -5,15 +5,20 @@ import { one } from "./db";
  * nothing we already hold knows the barcode. A third party must never hold
  * up a scan: four seconds, then we move on and the item is listed by barcode.
  */
-export const lookupOnline = async (barcode: string): Promise<string | null> => {
+export const lookupOnline = async (barcode: string, householdId: string): Promise<string | null> => {
   if (process.env.OPEN_FOOD_FACTS !== "true") return null;
 
+  // Known to the shared catalog, or named by this household. Another
+  // household's private name is theirs: it neither answers for this one nor
+  // stops the lookup (it used to do both, and scanned every household's names
+  // without an index to do it).
   const known = await one(
     `SELECT 1 FROM public.products WHERE barcode = ANY (public.barcode_variants($1))
       UNION ALL
-     SELECT 1 FROM public.household_products WHERE barcode = ANY (public.barcode_variants($1))
+     SELECT 1 FROM public.household_products
+      WHERE household_id = $2 AND barcode = ANY (public.barcode_variants($1))
      LIMIT 1`,
-    [barcode],
+    [barcode, householdId],
   );
   if (known) return null;
 

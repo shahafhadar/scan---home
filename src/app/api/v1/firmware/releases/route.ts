@@ -1,4 +1,5 @@
 import { json } from "@/server/deviceAuth";
+import { BUDGETS, overBudget } from "@/server/requestBudget";
 import { db } from "@/server/db";
 import { MAX_IMAGE_BYTES, parseImageTag, requestOrigin, sha256Hex, verifyImage } from "@/server/firmware";
 
@@ -17,6 +18,8 @@ export const dynamic = "force-dynamic";
  * step (docs/firmware-ota.md).
  */
 export async function POST(request: Request): Promise<Response> {
+  const limited = await overBudget(request, BUDGETS.firmwareUpload);
+  if (limited) return limited;
   const declared = Number(request.headers.get("content-length") ?? "0");
   if (declared > MAX_IMAGE_BYTES) return json({ error: "image is larger than an application slot" }, 413);
 

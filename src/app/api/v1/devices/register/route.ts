@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { json } from "@/server/deviceAuth";
+import { BUDGETS, overBudget } from "@/server/requestBudget";
 import { one } from "@/server/db";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +25,8 @@ const registration = z.object({
  * with the card from its box.
  */
 export async function POST(request: Request): Promise<Response> {
+  const limited = await overBudget(request, BUDGETS.register);
+  if (limited) return limited;
   let body: unknown;
   try {
     body = await request.json();

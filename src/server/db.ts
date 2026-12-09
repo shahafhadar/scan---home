@@ -18,6 +18,12 @@ export const db = (): pg.Pool => {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) throw new Error("DATABASE_URL is not set");
   const local = /@(localhost|127\.0\.0\.1)[:/]/.test(connectionString);
+  // Without the CA the connection is encrypted but the server is not
+  // verified. Say so once in production, where it matters; the CA comes from
+  // Supabase (Database settings -> SSL) into DATABASE_CA_CERT.
+  if (!local && !process.env.DATABASE_CA_CERT && process.env.VERCEL_ENV === "production") {
+    console.warn("db: DATABASE_CA_CERT is not set; the database certificate is not being verified");
+  }
   pool = new pg.Pool({
     connectionString,
     max: Number(process.env.DATABASE_POOL_MAX ?? 3),

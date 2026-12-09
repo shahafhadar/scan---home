@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { json } from "@/server/deviceAuth";
+import { BUDGETS, overBudget } from "@/server/requestBudget";
 import { one } from "@/server/db";
 import { requestOrigin, verifyOwnerSignature } from "@/server/firmware";
 
@@ -30,6 +31,8 @@ const manifestSchema = z
  * bring an old code back. Only the hash of the code ever reaches us.
  */
 export async function POST(request: Request): Promise<Response> {
+  const limited = await overBudget(request, BUDGETS.cards);
+  if (limited) return limited;
   const signature = Buffer.from(request.headers.get("x-card-signature") ?? "", "base64");
   if (signature.length < 8 || signature.length > 80) return json({ error: "missing or malformed signature" }, 400);
 
