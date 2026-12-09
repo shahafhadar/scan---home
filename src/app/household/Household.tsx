@@ -8,14 +8,18 @@ type Invite = { token: string; email: string; role: string };
 
 const roleLabel = (r: string): string => ({ owner: "בעלים", member: "חבר", viewer: "צופה" })[r] ?? r;
 
+type HouseholdOption = { id: string; name: string; role: string };
+
 export function Household({
   householdId,
   myRole,
   myUserId,
+  households = [],
 }: {
   householdId: string | null;
   myRole: string | null;
   myUserId: string;
+  households?: HouseholdOption[];
 }) {
   const supabase = supabaseBrowser();
   const router = useRouter();
@@ -78,9 +82,37 @@ export function Household({
     router.refresh();
   };
 
+  // Someone in more than one household chooses which one the app shows: the
+  // list, where new scanners go, and who is managed here.
+  const choose = async (id: string) => {
+    const { error } = await supabase.rpc("set_current_household", { p_household_id: id });
+    if (error) {
+      setProblem("ההחלפה נכשלה");
+      return;
+    }
+    router.refresh();
+  };
+
   return (
     <section className="flex flex-col gap-5 md:max-w-lg">
       <h1 className="text-xl font-bold">בני הבית והרשאות</h1>
+
+      {households.length > 1 && (
+        <label className="flex flex-col gap-1.5">
+          <span className="text-sm text-muted">משק הבית שמוצג באפליקציה</span>
+          <select
+            value={householdId ?? ""}
+            onChange={(e) => void choose(e.target.value)}
+            className="border rounded-xl px-3 py-2 bg-background text-base"
+          >
+            {households.map((h) => (
+              <option key={h.id} value={h.id}>
+                {h.name} · {roleLabel(h.role)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
 
       <div className="rounded-2xl bg-surface border p-4 shadow-sm">
         <h2 className="font-bold mb-2">חברים</h2>

@@ -35,19 +35,34 @@ export function ShoppingList() {
   const [error, setError] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
   const [live, setLive] = useState(false);
+  // A viewer sees the list but changes nothing; the database refuses anyway.
+  const [readOnly, setReadOnly] = useState(false);
 
   const load = useCallback(async () => {
-    const { data: lists, error: listError } = await supabase
-      .from("lists")
-      .select("id, name, household_id")
-      .eq("is_active", true)
-      .is("archived_at", null)
-      .limit(1);
+    // The household the person is working in -- not whichever came first.
+    const { data: household, error: householdError } = await supabase.rpc("my_current_household");
+    if (householdError || !household) {
+      setError("לא נמצאה רשימה פעילה");
+      return;
+    }
+    const [{ data: lists, error: listError }, { data: role }] = await Promise.all([
+      supabase
+        .from("lists")
+        .select("id, name, household_id")
+        .eq("household_id", household)
+        .eq("is_active", true)
+        .is("archived_at", null)
+        .limit(1),
+      supabase.rpc("my_role_in", { p_household_id: household }),
+    ]);
     if (listError || !lists?.[0]) {
       setError("לא נמצאה רשימה פעילה");
       return;
     }
-    setList(lists[0]);
+    setReadOnly(role === "viewer");
+    // Only a different list is news: a new object for the same list would
+    // tear down and re-open the live connection below.
+    setList((current) => (current?.id === lists[0].id ? current : lists[0]));
     const { data, error: itemsError } = await supabase
       .from("list_items")
       .select("id, list_id, barcode, name, quantity, unit, status, identified, note, updated_at")
@@ -62,19 +77,22 @@ export function ShoppingList() {
   }, [load]);
 
   // Live updates: a scan shows up here the moment it reaches the server.
+  // Keyed on the ids, not the list object, so reloading does not reconnect.
+  const listId = list?.id;
+  const householdId = list?.household_id;
   useEffect(() => {
-    if (!list) return;
+    if (!listId || !householdId) return;
     const channel = supabase
-      .channel(`items-${list.household_id}`)
+      .channel(`items-${householdId}`)
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "list_items", filter: `household_id=eq.${list.household_id}` },
+        { event: "*", schema: "public", table: "list_items", filter: `household_id=eq.${householdId}` },
         (payload) => {
           if (payload.eventType === "DELETE") {
             const gone = payload.old as Partial<Item>;
             setItems((current) => current.filter((i) => i.id !== gone.id));
           } else {
-            setItems((current) => applyChange(current, payload.new as Item, list.id));
+            setItems((current) => applyChange(current, payload.new as Item, listId));
           }
         },
       )
@@ -86,7 +104,7 @@ export function ShoppingList() {
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [supabase, list, load]);
+  }, [supabase, listId, householdId, load]);
 
   const update = async (item: Item, patch: Partial<Pick<Item, "status" | "quantity" | "name">>) => {
     setItems((current) => applyChange(current, { ...item, ...patch, updated_at: new Date().toISOString() }, item.list_id));
@@ -145,8 +163,13 @@ export function ShoppingList() {
         </button>
       )}
 
+      {readOnly && (
+        <p className="mb-3 text-sm text-muted rounded-xl bg-surface border p-3">צפייה בלבד: אפשר לראות את הרשימה, לא לשנות אותה.</p>
+      )}
+
       {/* Adding by hand: on a phone it sits above the tab bar, where a thumb
           reaches in a shop; on a computer it is simply the first line of the list. */}
+      {!readOnly && (
       <form
         onSubmit={add}
         className="fixed inset-x-0 bottom-[calc(var(--tabbar-h)+env(safe-area-inset-bottom))] z-10 border-t bg-surface/95 backdrop-blur py-3 md:static md:z-auto md:border-0 md:bg-transparent md:backdrop-blur-none md:py-0 md:mb-4"
@@ -162,6 +185,7 @@ export function ShoppingList() {
           <button className="rounded-xl bg-accent text-accent-foreground px-5 font-medium">הוספה</button>
         </div>
       </form>
+      )}
 
       {pending.length === 0 && (
         <div className="rounded-2xl bg-surface border p-8 text-center shadow-sm">
@@ -180,6 +204,7 @@ export function ShoppingList() {
               <input
                 type="checkbox"
                 aria-label={`נקנה: ${item.name}`}
+                disabled={readOnly}
                 onChange={() => update(item, { status: "purchased" })}
                 className="size-6 accent-[var(--accent)] rounded-full"
               />
@@ -201,7 +226,7 @@ export function ShoppingList() {
               ) : (
                 <>
                   <div className={`truncate font-medium ${item.identified ? "" : "text-muted"}`}>{item.name}</div>
-                  {!item.identified && (
+                  {!item.identified && !readOnly && (
                     <button
                       onClick={() => {
                         setNameDraft("");
@@ -218,13 +243,14 @@ export function ShoppingList() {
             <div className="flex items-center gap-1 rounded-full bg-background p-1">
               <button
                 aria-label="פחות"
+                disabled={readOnly}
                 onClick={() => (item.quantity > 1 ? update(item, { quantity: item.quantity - 1 }) : update(item, { status: "removed" }))}
                 className="size-9 rounded-full bg-surface border text-lg"
               >
                 −
               </button>
               <span className="w-6 text-center tabular-nums font-medium">{item.quantity}</span>
-              <button aria-label="עוד" onClick={() => update(item, { quantity: item.quantity + 1 })} className="size-9 rounded-full bg-surface border text-lg">
+              <button aria-label="עוד" disabled={readOnly} onClick={() => update(item, { quantity: item.quantity + 1 })} className="size-9 rounded-full bg-surface border text-lg">
                 +
               </button>
             </div>
@@ -245,6 +271,7 @@ export function ShoppingList() {
                     type="checkbox"
                     checked
                     aria-label={`להחזיר לרשימה: ${item.name}`}
+                    disabled={readOnly}
                     onChange={() => update(item, { status: "pending" })}
                     className="size-6 accent-[var(--accent)]"
                   />

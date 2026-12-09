@@ -27,9 +27,13 @@ export async function POST() {
   const to = user.phone_confirmed_at ? toE164(user.phone ?? "") : null;
   if (!to) return refuse(409, "no_phone");
 
+  // The list of the household the person is working in.
+  const { data: household } = await supabase.rpc("my_current_household");
+  if (!household) return refuse(404, "no_list");
   const { data: lists } = await supabase
     .from("lists")
     .select("id")
+    .eq("household_id", household)
     .eq("is_active", true)
     .is("archived_at", null)
     .limit(1);
