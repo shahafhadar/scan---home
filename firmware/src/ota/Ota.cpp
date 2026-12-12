@@ -11,6 +11,7 @@
 #include "core/Watchdog.h"
 #include "hmi/Feedback.h"
 #include "net/Uplink.h"
+#include "ota/ImageTag.h"
 #include "ota/Signature.h"
 #include "platform/Health.h"
 #include "platform/Log.h"
@@ -43,6 +44,11 @@ extern "C" bool verifyRollbackLater() { return true; }
  * refused by production, so a mix-up cannot ship. Logged at boot, which also
  * keeps the linker from discarding it.
  */
+#if defined(SCANCART_PRODUCTION)
+// Said once, at build time, where someone is looking: the host a production
+// image will talk to for the rest of its life.
+#pragma message("production build for " SCANCART_HOST)
+#endif
 extern "C" __attribute__((used)) const char kScancartImageTag[] =
     "SCANCART-IMAGE|fw=" FIRMWARE_VERSION "|build=" SCANCART_BUILD "|hw=" HW_REVISION
     "|host=" SCANCART_HOST "|";
@@ -183,10 +189,12 @@ class BufferSink : public Sink {
  * Hashed on the way past rather than read back afterwards: the image is
  * megabytes and the heap is not, and re-reading flash would only prove what
  * was stored, not what arrived. Refuses a single byte past the offered size.
+ * The image's tag is looked for on the way past too (ImageTag).
  */
 class FlashSink : public Sink {
  public:
-  FlashSink(Signature::Digest &digest, size_t expected) : digest_(digest), expected_(expected) {}
+  FlashSink(Signature::Digest &digest, ImageTag::Scanner &tag, size_t expected)
+      : digest_(digest), tag_(tag), expected_(expected) {}
 
   size_t write(const uint8_t *data, size_t length) override {
     // Called for every block of the download, which can legitimately outlast
@@ -203,6 +211,7 @@ class FlashSink : public Sink {
       return 0;
     }
     digest_.update(data, length);
+    tag_.feed(data, length);
     written_ += length;
     if (quarter_ < 4 && written_ * 4 >= expected_ * quarter_) {
       LOG_I("ota", "%u%%", quarter_ * 25u);
@@ -216,11 +225,22 @@ class FlashSink : public Sink {
 
  private:
   Signature::Digest &digest_;
+  ImageTag::Scanner &tag_;
   size_t expected_;
   size_t written_ = 0;
   unsigned quarter_ = 1;
   String error_;
 };
+
+/** This image, in the terms of an image tag. */
+ImageTag::Fields runningImage() {
+  ImageTag::Fields f;
+  strlcpy(f.fw, FIRMWARE_VERSION, sizeof(f.fw));
+  strlcpy(f.build, SCANCART_BUILD, sizeof(f.build));
+  strlcpy(f.hw, HW_REVISION, sizeof(f.hw));
+  strlcpy(f.host, SCANCART_HOST, sizeof(f.host));
+  return f;
+}
 
 /** A signed GET to our own host. False with `error` set if it is not a 200. */
 bool get(HTTPClient &http, WiFiClient &client, const String &url, const char *what, String &error) {
@@ -325,7 +345,8 @@ bool install(const OtaPolicy::Offer &offer, String &error) {
   }
 
   Signature::Digest digest;
-  FlashSink sink(digest, offer.size);
+  ImageTag::Scanner tag;
+  FlashSink sink(digest, tag, offer.size);
   const uint32_t startedAt = millis();
   const int result = http.writeToStream(&sink);
   http.end();
@@ -358,6 +379,24 @@ bool install(const OtaPolicy::Offer &offer, String &error) {
     error = "bad signature";
     LOG_C("ota", Err::OtaBadSignature, "image discarded: it was not signed by us");
     Health::countError(Err::OtaBadSignature);
+    Update.abort();
+    return false;
+  }
+  // The signature vouches for every byte, the tag among them: from here the
+  // tag is the signer's own word on what this image is, which no server can
+  // change. Checked against this image before the boot slot switches.
+  ImageTag::Fields incoming;
+  if (!tag.result(incoming)) {
+    error = "image tag missing or malformed";
+    LOG_E("ota", Err::OtaFailed, "image refused: it carries %u tags, or one that does not parse",
+          tag.count());
+    Update.abort();
+    return false;
+  }
+  if (const char *why = ImageTag::refusal(incoming, offer.version, runningImage())) {
+    error = why;
+    LOG_E("ota", Err::OtaFailed, "image refused: %s (it is %s, build %s, board %s, for %s)", why,
+          incoming.fw, incoming.build, incoming.hw, incoming.host);
     Update.abort();
     return false;
   }

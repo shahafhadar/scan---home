@@ -16,10 +16,13 @@
  * signed image for this build and board. OtaPolicy decides when it goes in (a
  * quiet moment, never during a scan); nobody has to press anything.
  *
- * Three separate protections, guarding three different things:
+ * Four separate protections, guarding four different things:
  *
  *   the hash        -- that the bytes are the ones the server offered
  *   the signature   -- that the image came from us, whoever served it
+ *   the tag         -- that it is this device's next version, for this build,
+ *                      board and server, whatever the offer claimed
+ *                      (ImageTag: read from inside the signed bytes)
  *   the probation   -- that the image, whoever made it, actually works
  *
  * The last is why the image is not confirmed at boot. A new image boots in a
