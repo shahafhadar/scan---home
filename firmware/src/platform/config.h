@@ -8,7 +8,13 @@
 // developing on. Passing this on the command line instead means fighting three
 // levels of quoting for a string literal, which is how a device ends up built
 // against a host that is subtly not what you typed.
-#if __has_include("local_config.h")
+//
+// Never for a production build. That file points at whatever this machine
+// develops against -- a laptop, a preview deployment -- and a production image
+// built while it is lying around would carry that host, and an image never
+// moves a device to another host afterwards (ota/ImageTag.h). A production
+// build always uses the host below, whatever else is on the disk.
+#if !defined(SCANCART_PRODUCTION) && __has_include("local_config.h")
 #include "local_config.h"
 #endif
 
@@ -29,7 +35,9 @@
 #error "the rollback-test image must never be a production build"
 #endif
 #undef FIRMWARE_VERSION
-#define FIRMWARE_VERSION_ROLLBACK_TEST "1.3.90"
+// Above the release it tests, never released for real: a board only installs
+// a newer version. Moves up with FIRMWARE_VERSION (ota-release.sh checks).
+#define FIRMWARE_VERSION_ROLLBACK_TEST "1.5.90"
 #define FIRMWARE_VERSION FIRMWARE_VERSION_ROLLBACK_TEST
 #endif
 
@@ -56,14 +64,14 @@ constexpr bool scancartHostIsHttps(const char *host) {
          host[4] == 's' && host[5] == ':';
 }
 static_assert(scancartHostIsHttps(SCANCART_HOST),
-              "a production build must point at an https host -- delete "
-              "firmware/src/local_config.h, or build a development target");
+              "a production build must point at an https host");
 #endif
 
 // SCANCART_BYPASS (local_config.h only) lets a development build reach a
-// protected Vercel preview. A shipped device must never carry it.
+// protected Vercel preview. A shipped device must never carry it; production
+// does not read local_config.h, so this only trips if it is passed some other way.
 #if defined(SCANCART_PRODUCTION) && defined(SCANCART_BYPASS)
-#error "SCANCART_BYPASS is for development builds only -- delete firmware/src/local_config.h"
+#error "SCANCART_BYPASS is for development builds only"
 #endif
 
 // ---------------------------------------------------------------- pins
