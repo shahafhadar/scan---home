@@ -85,6 +85,24 @@ export const createUser = async (
   return { id, householdId: rows[0]!.household_id, listId: rows[0]!.list_id, sessionId };
 };
 
+/**
+ * Puts a household on a plan, the way the service's owner does from the SQL
+ * editor (docs/processes/plans.md). `endsAt` in the past is a plan that ended.
+ */
+export const setPlan = async (householdId: string, tier: "free" | "plus", endsAt: Date | null = null): Promise<void> => {
+  await db().query(`SELECT public.set_household_plan($1, $2, $3, 'test')`, [householdId, tier, endsAt]);
+};
+
+/** Adds a person to a household and makes it their current one, as accepting an invite does. */
+export const joinHousehold = async (userId: string, householdId: string, role: "member" | "viewer" = "member"): Promise<void> => {
+  await db().query(`INSERT INTO public.household_members (household_id, user_id, role) VALUES ($1, $2, $3)`, [
+    householdId,
+    userId,
+    role,
+  ]);
+  await db().query(`UPDATE public.profiles SET current_household_id = $1 WHERE user_id = $2`, [householdId, userId]);
+};
+
 /** Signs the person in on another device: a new GoTrue session. */
 export const newSession = async (userId: string): Promise<string> =>
   (await db().query<{ id: string }>(`INSERT INTO auth.sessions (user_id) VALUES ($1) RETURNING id`, [userId])).rows[0]!.id;

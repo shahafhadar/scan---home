@@ -1,6 +1,8 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { PlusLink } from "@/components/PlusLink";
+import type { HouseholdPlan } from "@/lib/plan";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
 type Member = { user_id: string; email: string; role: "owner" | "member" | "viewer" };
@@ -15,11 +17,14 @@ export function Household({
   myRole,
   myUserId,
   households = [],
+  plan = null,
 }: {
   householdId: string | null;
   myRole: string | null;
   myUserId: string;
   households?: HouseholdOption[];
+  /** The current household's plan: how many places it has, and how many are taken. */
+  plan?: HouseholdPlan | null;
 }) {
   const supabase = supabaseBrowser();
   const router = useRouter();
@@ -29,10 +34,14 @@ export function Household({
   const [role, setRole] = useState<"member" | "viewer">("member");
   const [link, setLink] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [planFull, setPlanFull] = useState(false);
   const [loaded, setLoaded] = useState(false);
   // Removing someone, or leaving, takes a second tap: no undo for either.
   const [confirming, setConfirming] = useState<string | null>(null);
   const isOwner = myRole === "owner";
+  // The plan's count only applies to the household it was read for.
+  const ownPlan = plan && plan.household_id === householdId ? plan : null;
+  const seatLimit = ownPlan?.limits.members ?? null;
 
   const load = useCallback(async () => {
     if (!householdId) return;
@@ -55,12 +64,22 @@ export function Household({
   const invite = async (event: React.FormEvent) => {
     event.preventDefault();
     setProblem(null);
+    setPlanFull(false);
     setLink(null);
     const { data, error } = await supabase.rpc("create_household_invite", {
       p_household_id: householdId,
       p_email: email,
       p_role: role,
     });
+    if (error?.message === "plan_limit") {
+      setProblem(
+        seatLimit === null
+          ? "אין מקום להזמנה נוספת."
+          : `במנוי של הבית יש מקום ל־${seatLimit} אנשים, כולל הזמנות שעוד לא נוצלו. אפשר לבטל הזמנה פתוחה כדי לפנות מקום.`,
+      );
+      setPlanFull(true);
+      return;
+    }
     if (error || !data) {
       setProblem("ההזמנה נכשלה");
       return;
@@ -68,6 +87,7 @@ export function Household({
     setLink(`${window.location.origin}/join/${data}`);
     setEmail("");
     void load();
+    router.refresh();
   };
 
   const act = async (fn: PromiseLike<{ error: unknown }>, fail: string) => {
@@ -170,6 +190,11 @@ export function Household({
       {isOwner && (
         <div className="rounded-2xl bg-surface border p-4 shadow-sm">
           <h2 className="font-bold mb-2">הזמנת אדם</h2>
+          {ownPlan && seatLimit !== null && (
+            <p className="text-sm text-muted mb-2">
+              {ownPlan.usage.members} מתוך {seatLimit} מקומות בבית תפוסים, כולל הזמנות שעוד לא נוצלו.
+            </p>
+          )}
           <form onSubmit={invite} className="flex flex-col gap-2">
             <input
               type="email"
@@ -207,7 +232,10 @@ export function Household({
                   <span dir="ltr" className="text-muted truncate">
                     {i.email} · {roleLabel(i.role)}
                   </span>
-                  <button onClick={() => void act(supabase.rpc("revoke_household_invite", { p_token: i.token }), "הביטול נכשל")} className="text-danger">
+                  <button
+                    onClick={() => void act(supabase.rpc("revoke_household_invite", { p_token: i.token }), "הביטול נכשל").then(() => router.refresh())}
+                    className="text-danger"
+                  >
                     ביטול
                   </button>
                 </li>
@@ -220,7 +248,11 @@ export function Household({
       <button onClick={leave} className="rounded-xl border py-3 font-medium self-start px-6">
         {confirming === "leave" ? "לאשר עזיבה? (אין דרך חזרה בלי הזמנה חדשה)" : "עזיבת משק הבית"}
       </button>
-      {problem && <p className="text-danger text-sm">{problem}</p>}
+      {problem && (
+        <p className="text-danger text-sm">
+          {problem} {planFull && <PlusLink />}
+        </p>
+      )}
     </section>
   );
 }

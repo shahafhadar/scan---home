@@ -1,13 +1,22 @@
 "use client";
 import { useEffect, useState } from "react";
+import { PlusLink } from "@/components/PlusLink";
 import { smsEnabled } from "@/lib/features";
+import { left } from "@/lib/plan";
 
-type State = { kind: "idle" } | { kind: "sending" } | { kind: "sent"; to: string } | { kind: "error"; code: string };
+/** `used` and `limit` are the household's texts this month; limit null is no limit. */
+type Allowance = { used?: number; limit?: number | null };
+type State =
+  | { kind: "idle" }
+  | { kind: "sending" }
+  | ({ kind: "sent"; to: string } & Allowance)
+  | ({ kind: "error"; code: string } & Allowance);
 
 /** What each answer from /api/list/sms means to the person, in everyday words. */
 const problems: Record<string, string> = {
   no_phone: "כדי לקבל את הרשימה ב־SMS צריך להוסיף מספר נייד לחשבון.",
   limited: "כבר נשלחו כמה הודעות בשעה האחרונה. אפשר לנסות שוב עוד קצת.",
+  plan_limit: "נוצלו כל השליחות של הבית לחודש הזה. הן מתחדשות בתחילת החודש הבא.",
   empty: "הרשימה ריקה, אין מה לשלוח.",
   signed_out: "צריך להיכנס מחדש כדי לשלוח.",
   not_set_up: "שליחה ב־SMS עוד לא פעילה.",
@@ -31,8 +40,11 @@ export function SendListButton() {
     setState({ kind: "sending" });
     try {
       const response = await fetch("/api/list/sms", { method: "POST" });
-      const body = (await response.json().catch(() => ({}))) as { to?: string; error?: string };
-      setState(response.ok ? { kind: "sent", to: body.to ?? "" } : { kind: "error", code: body.error ?? "" });
+      const body = (await response.json().catch(() => ({}))) as { to?: string; error?: string } & Allowance;
+      const allowance = { used: body.used, limit: body.limit };
+      setState(
+        response.ok ? { kind: "sent", to: body.to ?? "", ...allowance } : { kind: "error", code: body.error ?? "", ...allowance },
+      );
     } catch {
       setState({ kind: "error", code: "" });
     }
@@ -53,6 +65,9 @@ export function SendListButton() {
         {state.kind === "sent" && (
           <p className="text-accent">
             נשלח אל <span dir="ltr">{state.to}</span>
+            {typeof state.used === "number" && typeof state.limit === "number" && (
+              <span className="text-muted"> · נשארו {left(state.used, state.limit)} מתוך {state.limit} החודש</span>
+            )}
           </p>
         )}
         {state.kind === "error" && (
@@ -63,6 +78,7 @@ export function SendListButton() {
                 להוספת מספר ←
               </a>
             )}
+            {state.code === "plan_limit" && <PlusLink />}
           </p>
         )}
       </div>

@@ -10,7 +10,7 @@ type FakeUser = { phone?: string; phone_confirmed_at?: string } | null;
 let user: FakeUser;
 let items: unknown[];
 let lists: unknown[];
-let allowed: boolean | null;
+let allowance: Record<string, unknown> | null;
 let household: string | null;
 const reserve = vi.fn();
 
@@ -35,7 +35,7 @@ vi.mock("@/lib/supabase/server", () => ({
     rpc: async (name: string) => {
       if (name === "my_current_household") return { data: household, error: null };
       reserve(name);
-      return allowed === null ? { data: null, error: { message: "boom" } } : { data: allowed, error: null };
+      return allowance === null ? { data: null, error: { message: "boom" } } : { data: allowance, error: null };
     },
   }),
 }));
@@ -57,7 +57,7 @@ beforeEach(() => {
   user = { phone: "972501234567", phone_confirmed_at: "2026-11-17T10:00:00Z" };
   lists = [{ id: "l1" }];
   items = [{ name: "חלב", quantity: 2, unit: null, identified: true, barcode: "7290000066318" }];
-  allowed = true;
+  allowance = { ok: true, used: 1, limit: 3 };
   household = "h1";
 });
 
@@ -65,7 +65,8 @@ describe("POST /api/list/sms", () => {
   it("texts the open list to the person's own confirmed phone", async () => {
     const { status, body } = await call();
     expect(status).toBe(200);
-    expect(body).toEqual({ ok: true, to: "050-123-4567" });
+    expect(body).toEqual({ ok: true, to: "050-123-4567", used: 1, limit: 3 });
+    expect(reserve).toHaveBeenCalledWith("reserve_list_sms");
     expect(sendSms).toHaveBeenCalledWith("+972501234567", "רשימת הקניות (1):\n• חלב ×2");
   });
 
@@ -105,9 +106,26 @@ describe("POST /api/list/sms", () => {
     expect(sendSms).not.toHaveBeenCalled();
   });
 
-  it("refuses once the allowance is used up", async () => {
-    allowed = false;
+  it("refuses when the person has sent too many in a short while", async () => {
+    allowance = { ok: false, reason: "too_often" };
     expect(await call()).toEqual({ status: 429, body: { error: "limited" } });
+    expect(sendSms).not.toHaveBeenCalled();
+  });
+
+  it("refuses once the household's allowance for the month is used, and says how much it was", async () => {
+    allowance = { ok: false, reason: "plan_limit", used: 3, limit: 3 };
+    expect(await call()).toEqual({ status: 429, body: { error: "plan_limit", used: 3, limit: 3 } });
+    expect(sendSms).not.toHaveBeenCalled();
+  });
+
+  it("reports no limit on a plan without one", async () => {
+    allowance = { ok: true, used: 7, limit: null };
+    expect((await call()).body).toMatchObject({ ok: true, used: 7, limit: null });
+  });
+
+  it("fails safe when the allowance cannot be read", async () => {
+    allowance = null;
+    expect(await call()).toEqual({ status: 500, body: { error: "read_failed" } });
     expect(sendSms).not.toHaveBeenCalled();
   });
 

@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { claimByCard, type PairResult } from "@/app/devices/PairPanel";
+import { PlusLink } from "@/components/PlusLink";
 
 /**
  * Asks before adding, rather than adding on arrival: opening a link should
@@ -53,7 +54,7 @@ export function Pair({ code }: { code: string }) {
       </button>
       {result && !result.ok && (
         <p role="alert" className="text-danger text-sm">
-          {result.error ?? "ההוספה נכשלה. נסו שוב."}
+          {result.error ?? "ההוספה נכשלה. נסו שוב."} {result.reason === "plan_limit" && <PlusLink />}
         </p>
       )}
       <Link href="/devices" className="text-sm text-muted underline">
