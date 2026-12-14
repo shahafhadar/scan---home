@@ -236,9 +236,14 @@ static_assert(scancartHostIsHttps(SCANCART_HOST),
 // Which build this image is. The server only offers an image built the same
 // way: a UART-scanner board must never be handed the USB build, and a
 // development board must never be handed production's.
+//
+// A secure-boot board (firmware/secure) is a build of its own: it runs only images
+// signed with the Secure Boot key, so it must only ever be offered those.
 #ifndef SCANCART_BUILD
 #if defined(SCANCART_PRODUCTION)
 #define SCANCART_BUILD "production"
+#elif defined(SCANCART_SECURE) && defined(SCANNER_USB_HID)
+#define SCANCART_BUILD "usb-secure"
 #elif defined(SCANNER_USB_HID)
 #define SCANCART_BUILD "usb"
 #elif defined(SCANNER_UART)

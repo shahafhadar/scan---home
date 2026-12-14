@@ -16,6 +16,7 @@
   | PR ומיזוג | [`pull-requests.md`](docs/processes/pull-requests.md) |
   | מיגרציה | [`database-migrations.md`](docs/processes/database-migrations.md) |
   | שחרור קושחה | [`firmware-release.md`](docs/processes/firmware-release.md) |
+  | secure boot והצפנה | [`secure-boot.md`](docs/processes/secure-boot.md) |
   | כרטיס לסורק | [`device-card.md`](docs/processes/device-card.md) |
   | עבודה עם הלוח | [`board-bench.md`](docs/processes/board-bench.md) |
   | סביבות וסודות | [`environments.md`](docs/processes/environments.md) |
@@ -41,8 +42,10 @@
   עם CI ירוק.
 - **לא מוחקים בלי אישור לכל פריט:** ענפים, צילומי מסך, פרויקטים מושהים, גרסאות קושחה,
   נתונים. גרסת קושחה פגומה מסומנת `yanked`, ומספר גרסה שכבר שוחרר לא חוזר.
-- **מפתח החתימה** (`~/.scancart-signing`): לא קוראים ולא מעתיקים. הבעלים מריץ את
-  `ota-release.sh` ואת `device-card.sh`.
+- **מפתחות החתימה** (`~/.scancart-signing`, כולל `secure-boot/`): לא קוראים ולא מעתיקים.
+  הבעלים מריץ את `ota-release.sh`, ‏`device-card.sh`, ‏`secure-keygen.sh`, ‏`secure-sign.sh`
+  ו-`secure-first-flash.sh`.
+- **eFuse:** ‏Claude לא צורב. ‏`efuse-report.sh` רק קורא, ומותר.
 - **`~/barcode-scanner/config.json`** (טוקן של Home Assistant): לא נוגעים ולא מעתיקים.
 - **אין רכישות ואין פתיחת חשבונות.**
 - **המאגר ציבורי.** אין בו סודות, serials של מכשירים אמיתיים, או רשימה של חולשות פתוחות.

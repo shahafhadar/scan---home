@@ -14,7 +14,11 @@
 #   2. checks the signing key is the one whose public half the firmware
 #      carries (src/ota/ota_public_key.h). A mismatch would sign images no
 #      device accepts
-#   3. signs SHA-256 of the image (ECDSA P-256, DER) and verifies the result
+#   3. signs SHA-256 of the image (ECDSA P-256, DER) and verifies the result.
+#      A secure-boot environment (secure/platformio.ini, e.g. usb-secure) is first signed
+#      with the Secure Boot key too (tools/secure-sign.sh): those boards run
+#      nothing else. The ECDSA signature then covers the image as shipped,
+#      Secure Boot signature included
 #   4. uploads image + signature to the host the image was built for. The
 #      release lands as a draft (rollout 0%): no device sees it until it is
 #      published -- see docs/firmware-ota.md
@@ -44,9 +48,15 @@ command -v openssl >/dev/null || fail "openssl is required"
 command -v curl >/dev/null || fail "curl is required"
 
 # ------------------------------------------------------------------ build
-echo "==> building $ENV_NAME"
-./dev.sh pio run -e "$ENV_NAME" >/dev/null || fail "build failed (run ./dev.sh pio run -e $ENV_NAME to see why)"
-IMAGE=".pio/build/$ENV_NAME/firmware.bin"
+if grep -q "^\[env:$ENV_NAME\]" secure/platformio.ini 2>/dev/null; then
+  # Builds, signs with the Secure Boot key and verifies; says why if not.
+  tools/secure-sign.sh "$ENV_NAME" || fail "the secure build or its signature failed"
+  IMAGE="secure/.pio/build/$ENV_NAME/firmware-signed.bin"
+else
+  echo "==> building $ENV_NAME"
+  ./dev.sh pio run -e "$ENV_NAME" >/dev/null || fail "build failed (run ./dev.sh pio run -e $ENV_NAME to see why)"
+  IMAGE=".pio/build/$ENV_NAME/firmware.bin"
+fi
 [ -f "$IMAGE" ] || fail "no image at $IMAGE"
 
 TAG=$(LC_ALL=C grep -a -o 'SCANCART-IMAGE|[^[:cntrl:]]*|' "$IMAGE" | head -1 || true)
