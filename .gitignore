@@ -54,6 +54,12 @@ next-env.d.ts
 /firmware/src/local_config.h
 /firmware/src/local_config.h.bak
 /firmware/.pio/
+# The secure build (firmware/secure): its framework compile writes CMake files,
+# components and sdkconfig files into the project, every run. Only the
+# project file and the partition table are ours.
+/firmware/secure/*
+!/firmware/secure/platformio.ini
+!/firmware/secure/partitions.csv
 /firmware/.venv-pio/
 /firmware/.venv-tools/
 /firmware/.test-build/
