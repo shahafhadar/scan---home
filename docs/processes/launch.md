@@ -20,7 +20,8 @@
    - הוא נצרב בקושחה (`SCANCART_HOST`), ותמונה אף פעם לא מעבירה מכשיר לדומיין אחר
      ([`firmware-ota.md`](../firmware-ota.md)). כלומר מכשיר שיוצא עם דומיין נשאר איתו, עד
      צריבה בכבל.
-   - האפשרויות: `scan-home.vercel.app`, או דומיין משלך. רכישת דומיין עושה רק הבעלים.
+   - **הוחלט (14.12.2026): `scan-home.vercel.app`.** התעודה שלו מגיעה ל-GTS Root R1, שכבר
+     נמצא בשורשים שהקושחה סומכת עליהם (`firmware/src/platform/certs.h`).
 2. **גיבוי לבסיס הנתונים:** PITR (תוספת בתשלום), או הגיבוי היומי של תוכנית בתשלום.
    Claude לא רוכש ולא משנה תוכנית.
 3. **שליחת מייל:** ה-SMTP המובנה של Supabase מוגבל לכמה הודעות בשעה, כך שלהתחברות במייל
@@ -45,10 +46,10 @@
 3. **Auth ב-prod** (הבעלים, בלוח הבקרה):
    - כל ההגדרות ב-[`auth-hardening.md`](../auth-hardening.md#הגדרות-ב-supabase-רק-הבעלים).
    - **URL Configuration:**
-     - Site URL: הדומיין.
-     - Redirect: `<הדומיין>/auth/callback`.
+     - Site URL: `https://scan-home.vercel.app`.
+     - Redirect: `https://scan-home.vercel.app/auth/callback`.
    - **Phone provider** מופעל.
-   - **Hooks ← Send SMS:** הכתובת `<הדומיין>/api/auth/send-sms`.
+   - **Hooks ← Send SMS:** הכתובת `https://scan-home.vercel.app/api/auth/send-sms`.
      - **סוד חדש,** לא זה של dev. אותו ערך נכנס ל-`SEND_SMS_HOOK_SECRET` ב-Vercel.
    - **SMTP:** לפי החלטה 3.
    - **Captcha:** רק יחד עם המפתח של Turnstile בצעד 4.
@@ -78,7 +79,7 @@
 
 8. **בדיקות עשן:**
    - **Claude:**
-     - `<הדומיין>/api/health` מחזיר `{"status":"ok","database":"ok"}`.
+     - `https://scan-home.vercel.app/api/health` מחזיר `{"status":"ok","database":"ok"}`.
      - יש CSP ו-X-Frame-Options בתשובה.
      - `/login` נטען, ו-`/account` מפנה ל-login.
    - **הבעלים:**
@@ -86,7 +87,7 @@
      - מוסיף פריט.
 
 9. **קושחה ל-production:**
-   - **Claude** פותח PR שקובע את `SCANCART_HOST` לדומיין.
+   - `SCANCART_HOST` של production הוא `https://scan-home.vercel.app` (`firmware/src/platform/config.h`).
    - אחרי המיזוג, **הבעלים** מריץ `ota-release.sh production`, ומפרסם רק אחרי שמכשיר ראשון עבר
      probation.
    - לכל מכשיר production יש כרטיס **מול prod** ([`device-card.md`](device-card.md)). הכרטיסים
