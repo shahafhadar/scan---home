@@ -60,11 +60,20 @@ HOST=$(field host)
 SOURCE_VERSION=$(sed -n 's/^#define FIRMWARE_VERSION "\(.*\)"/\1/p' src/platform/config.h | head -1)
 # otatest is the deliberately broken image used to prove rollback; it carries
 # its own version on purpose (docs/firmware-ota.md).
+[[ "$VERSION" =~ ^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]] || fail "version '$VERSION' is not major.minor.patch"
+code() { IFS=. read -r a b c <<<"$1"; echo $((10#$a * 1000000 + 10#$b * 1000 + 10#$c)); }
 if [ "$ENV_NAME" != "otatest" ]; then
   [ "$VERSION" = "$SOURCE_VERSION" ] || fail "image says $VERSION but config.h says $SOURCE_VERSION"
+else
+  # A board installs only a newer version, and checks that against the image
+  # itself: a rollback test at or below the release it tests never installs.
+  [ "$(code "$VERSION")" -gt "$(code "$SOURCE_VERSION")" ] \
+    || fail "otatest is $VERSION, not above $SOURCE_VERSION -- raise FIRMWARE_VERSION_ROLLBACK_TEST"
 fi
-[[ "$VERSION" =~ ^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]] || fail "version '$VERSION' is not major.minor.patch"
 [[ "$HOST" == https://* ]] || fail "image talks to '$HOST'; releases are for https hosts only"
+if [[ "$HOST" =~ \.example(:[0-9]+)?$ ]]; then
+  fail "image talks to the placeholder host '$HOST'; set the real one in config.h"
+fi
 
 SIZE=$(wc -c <"$IMAGE" | tr -d ' ')
 SHA256=$(shasum -a 256 "$IMAGE" | cut -d' ' -f1)

@@ -15,7 +15,11 @@
   **מספר גרסה שכבר שוחרר לא חוזר לעולם,** גם אם היא סומנה yanked.
 - הקוד של הגרסה מוזג ל-`develop`, וה-CI ירוק.
 - `firmware/src/local_config.h` מכוון לשרת הנכון. ‏`./dev.sh` כותב אותו, וברירת המחדל
-  היא ה-preview של develop.
+  היא ה-preview של develop. **הוא חל רק על builds של פיתוח.** ‏`production` לא קורא
+  אותו בכלל: השרת שלו הוא זה שב-`config.h`, והבנייה מדפיסה אותו
+  ("production build for …"). ‏`ota-release.sh` מסרב לשרת ה-placeholder (`.example`).
+- **אימג' לא מעביר מכשיר לשרת אחר.** מכשיר בודק שה-`host` בתווית שווה לשלו, ולכן
+  שחרור ל-dev לא יגיע למכשיר של production, וההפך.
 
 ## צעדים
 
