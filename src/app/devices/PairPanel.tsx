@@ -1,8 +1,17 @@
 "use client";
 import { useState } from "react";
+import { PlusLink } from "@/components/PlusLink";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
-export type PairResult = { ok: boolean; error?: string; device_id?: string; replayed_scans?: number; already?: boolean };
+/** `reason: "plan_limit"` is the household's plan having no room for another scanner. */
+export type PairResult = {
+  ok: boolean;
+  error?: string;
+  reason?: string;
+  device_id?: string;
+  replayed_scans?: number;
+  already?: boolean;
+};
 
 /** The person adds a device by the code on the card from its box. */
 export const claimByCard = async (code: string): Promise<PairResult> => {
@@ -20,16 +29,19 @@ export function PairPanel({ onPaired }: { onPaired?: (result: PairResult) => voi
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [planFull, setPlanFull] = useState(false);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (busy || code.trim() === "") return;
     setBusy(true);
     setProblem(null);
+    setPlanFull(false);
     const result = await claimByCard(code);
     setBusy(false);
     if (!result.ok) {
       setProblem(result.error ?? "ההוספה נכשלה. נסו שוב.");
+      setPlanFull(result.reason === "plan_limit");
       return;
     }
     setCode("");
@@ -65,7 +77,7 @@ export function PairPanel({ onPaired }: { onPaired?: (result: PairResult) => voi
       </form>
       {problem && (
         <p role="alert" className="text-danger text-sm">
-          {problem}
+          {problem} {planFull && <PlusLink />}
         </p>
       )}
     </div>

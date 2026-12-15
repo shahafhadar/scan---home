@@ -267,7 +267,7 @@ describe.skipIf(!TEST_DATABASE_URL)("accounts and sessions", () => {
 
     it("is refunded by the server for a send it just reserved, and only that", async () => {
       const user = await createUser();
-      await commitAsUser(user.id, (q) => q(`SELECT public.reserve_sms_send()`));
+      await commitAsUser(user.id, (q) => q(`SELECT public.reserve_list_sms()`));
       expect((await db().query(`SELECT public.refund_sms_send($1) AS r`, [user.id])).rows[0].r).toBe(true);
       // Nothing left to refund: a second call gives nothing back.
       expect((await db().query(`SELECT public.refund_sms_send($1) AS r`, [user.id])).rows[0].r).toBe(false);

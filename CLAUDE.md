@@ -21,6 +21,7 @@
   | עבודה עם הלוח | [`board-bench.md`](docs/processes/board-bench.md) |
   | סביבות וסודות | [`environments.md`](docs/processes/environments.md) |
   | טיפול בחשבונות | [`account-support.md`](docs/processes/account-support.md) |
+  | מנוי Plus | [`plans.md`](docs/processes/plans.md) |
   | סקירה | [`system-review.md`](docs/processes/system-review.md) |
 
 - **תהליך חדש, או תהליך שהשתנה,** מתועד באותו PR שבו הוא נעשה. אם המציאות שונה

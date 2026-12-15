@@ -7,10 +7,14 @@ import { SmsError, sendSms, smsConfigured } from "@/server/sms019";
 /**
  * "Send me the list": texts the signed-in person's open shopping list to their
  * own verified phone number. The number is never taken from the request, only
- * from their account, so this cannot be used to text anyone else, and each
- * person has a small allowance (reserve_sms_send) because every text costs.
+ * from their account, so this cannot be used to text anyone else. Every text
+ * costs, so the household has a monthly allowance by its plan, and each person
+ * a few an hour (reserve_list_sms, docs/plans.md).
  */
 export const dynamic = "force-dynamic";
+
+/** What reserve_list_sms answers. `limit` is null when the plan has none. */
+type Allowance = { ok: boolean; reason?: "too_often" | "plan_limit" | "no_household"; used?: number; limit?: number | null };
 
 // `code` is what the screen switches on; the wording lives there.
 const refuse = (status: number, code: string) => Response.json({ error: code }, { status });
@@ -51,9 +55,12 @@ export async function POST() {
   const text = formatListSms((rows ?? []) as ListLine[]);
   if (!text) return refuse(400, "empty");
 
-  const { data: allowed, error: limitError } = await supabase.rpc("reserve_sms_send");
-  if (limitError) return refuse(500, "read_failed");
-  if (!allowed) return refuse(429, "limited");
+  const { data: allowance, error: limitError } = await supabase.rpc("reserve_list_sms");
+  if (limitError || !allowance) return refuse(500, "read_failed");
+  const { ok, reason, used, limit } = allowance as Allowance;
+  if (!ok && reason === "plan_limit") return Response.json({ error: "plan_limit", used, limit }, { status: 429 });
+  if (!ok && reason === "no_household") return refuse(404, "no_list");
+  if (!ok) return refuse(429, "limited");
 
   try {
     await sendSms(to, text);
@@ -67,5 +74,5 @@ export async function POST() {
     console.error("list-sms:", failure instanceof SmsError ? failure.message : "unexpected failure");
     return refuse(502, "send_failed");
   }
-  return Response.json({ ok: true, to: formatPhone(to) });
+  return Response.json({ ok: true, to: formatPhone(to), used, limit });
 }

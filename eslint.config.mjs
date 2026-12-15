@@ -18,6 +18,8 @@ const eslintConfig = [
       "out/**",
       "build/**",
       "next-env.d.ts",
+      // PlatformIO's own files: firmware/secure keeps a whole toolchain there.
+      "firmware/**/.pio/**",
     ],
   },
 ];
