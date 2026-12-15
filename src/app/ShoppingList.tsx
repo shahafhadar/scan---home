@@ -1,6 +1,7 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { ListBar, type ListRow } from "./ListBar";
 import { SendListButton } from "./SendListButton";
 
 export type Item = {
@@ -17,7 +18,22 @@ export type Item = {
   updated_at: string;
 };
 
-type List = { id: string; name: string; household_id: string };
+/** Which list this person last looked at, per household, on this device. */
+const chosenKey = (household: string) => `scan-home:list:${household}`;
+const remembered = (household: string): string | null => {
+  try {
+    return window.localStorage.getItem(chosenKey(household));
+  } catch {
+    return null;
+  }
+};
+const remember = (household: string, listId: string) => {
+  try {
+    window.localStorage.setItem(chosenKey(household), listId);
+  } catch {
+    // Private browsing: the main list opens next time, which is fine.
+  }
+};
 
 /** Applies one realtime change to the items on screen. Exported for tests. */
 export const applyChange = (items: Item[], incoming: Item, listId: string): Item[] => {
@@ -37,7 +53,12 @@ export const sorted = (items: Item[]) =>
 
 export function ShoppingList() {
   const supabase = supabaseBrowser();
-  const [list, setList] = useState<List | null>(null);
+  const [list, setList] = useState<ListRow | null>(null);
+  // Every list of the household, archived ones too, for the bar above.
+  const [lists, setLists] = useState<ListRow[]>([]);
+  // The list on screen. A ref, so reading it does not make load() a new
+  // function, which would reconnect the live updates below.
+  const chosen = useRef<string | null>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
@@ -57,29 +78,34 @@ export function ShoppingList() {
       setLoaded(true);
       return;
     }
-    const [{ data: lists, error: listError }, { data: role }] = await Promise.all([
+    const [{ data: rows, error: listError }, { data: role }] = await Promise.all([
       supabase
         .from("lists")
-        .select("id, name, household_id")
+        .select("id, name, household_id, is_active, archived_at")
         .eq("household_id", household)
-        .eq("is_active", true)
-        .is("archived_at", null)
-        .limit(1),
+        .order("created_at"),
       supabase.rpc("my_role_in", { p_household_id: household }),
     ]);
-    if (listError || !lists?.[0]) {
+    const all = (rows ?? []) as ListRow[];
+    const open = all.filter((l) => !l.archived_at);
+    // The list this person was looking at, while it is open; else the main one.
+    const wanted = chosen.current ?? remembered(household);
+    const shown = open.find((l) => l.id === wanted) ?? open.find((l) => l.is_active) ?? open[0];
+    if (listError || !shown) {
       setError("לא נמצאה רשימה פעילה");
       setLoaded(true);
       return;
     }
+    chosen.current = shown.id;
     setReadOnly(role === "viewer");
-    // Only a different list is news: a new object for the same list would
-    // tear down and re-open the live connection below.
-    setList((current) => (current?.id === lists[0].id ? current : lists[0]));
+    setLists(all);
+    setList((current) =>
+      current?.id === shown.id && current.name === shown.name && current.is_active === shown.is_active ? current : shown,
+    );
     const { data, error: itemsError } = await supabase
       .from("list_items")
       .select("id, list_id, barcode, name, quantity, unit, status, identified, note, created_at, updated_at")
-      .eq("list_id", lists[0].id)
+      .eq("list_id", shown.id)
       .neq("status", "removed");
     if (itemsError) setError("טעינת הרשימה נכשלה");
     else setItems(data as Item[]);
@@ -89,6 +115,16 @@ export function ShoppingList() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const choose = (id: string) => {
+    if (!list) return;
+    chosen.current = id;
+    remember(list.household_id, id);
+    setItems([]);
+    setRemoved(null);
+    setLoaded(false);
+    void load();
+  };
 
   // Live updates: a scan shows up here the moment it reaches the server.
   // Keyed on the ids, not the list object, so reloading does not reconnect.
@@ -188,6 +224,17 @@ export function ShoppingList() {
           {live ? "● חי" : "○ מתחבר"}
         </span>
       </header>
+
+      {list && (
+        <ListBar
+          lists={lists}
+          currentId={list.id}
+          householdId={list.household_id}
+          readOnly={readOnly}
+          onChoose={choose}
+          onChanged={() => void load()}
+        />
+      )}
 
       {error && (
         <button
@@ -307,7 +354,7 @@ export function ShoppingList() {
         ))}
       </ul>
 
-      {pending.length > 0 && <SendListButton />}
+      {pending.length > 0 && <SendListButton listId={list?.id} />}
 
       {purchased.length > 0 && (
         <details className="mt-6">

@@ -40,6 +40,14 @@ describe("SendListButton", () => {
     expect(screen.getByRole("link", { name: /Plus/ }).getAttribute("href")).toBe("/plan");
   });
 
+  it("sends the list on screen", async () => {
+    const fetched = reply(200, { ok: true, to: "050-123-4567", used: 1, limit: 3 });
+    render(<SendListButton listId="l2" />);
+    send();
+    await screen.findByText("050-123-4567");
+    expect(JSON.parse(fetched.mock.calls[0]![1]!.body as string)).toEqual({ list_id: "l2" });
+  });
+
   it("too many in a short while is a wait, not a plan", async () => {
     reply(429, { error: "limited" });
     render(<SendListButton />);

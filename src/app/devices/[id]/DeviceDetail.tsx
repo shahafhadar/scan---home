@@ -20,11 +20,15 @@ type Device = {
   ota_state: string | null;
   ota_target_version: string | null;
   ota_rejected_version: string | null;
+  /** The list this scanner fills; null is the household's main list. */
+  target_list_id: string | null;
 };
+
+type OpenList = { id: string; name: string; is_active: boolean };
 
 const COLUMNS =
   "id, serial, name, household_id, status, firmware_version, last_seen_at, last_rssi, scanner_attached, safe_mode, " +
-  "ota_state, ota_target_version, ota_rejected_version";
+  "ota_state, ota_target_version, ota_rejected_version, target_list_id";
 
 /** 1.10.0 > 1.9.0: compared as numbers, never as text. */
 const versionCode = (v: string | null): number | null => {
@@ -67,6 +71,8 @@ export function DeviceDetail({ deviceId }: { deviceId: string }) {
   const [savedName, setSavedName] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
+  const [lists, setLists] = useState<OpenList[]>([]);
+  const [listSaved, setListSaved] = useState(false);
 
   const load = useCallback(async () => {
     const { data } = await supabase.from("devices").select(COLUMNS).eq("id", deviceId).maybeSingle();
@@ -78,8 +84,17 @@ export function DeviceDetail({ deviceId }: { deviceId: string }) {
     setDevice(d);
     setName((current) => current || d.name || "");
     if (d.household_id) {
-      const { data: r } = await supabase.rpc("my_role_in", { p_household_id: d.household_id });
+      const [{ data: r }, { data: open }] = await Promise.all([
+        supabase.rpc("my_role_in", { p_household_id: d.household_id }),
+        supabase
+          .from("lists")
+          .select("id, name, is_active")
+          .eq("household_id", d.household_id)
+          .is("archived_at", null)
+          .order("created_at"),
+      ]);
       setRole((r as string | null) ?? null);
+      setLists((open ?? []) as OpenList[]);
     }
   }, [supabase, deviceId]);
 
@@ -104,6 +119,19 @@ export function DeviceDetail({ deviceId }: { deviceId: string }) {
     if (error) setProblem("השינוי נכשל");
     else setSavedName(trimmed);
   };
+
+  // "" in the menu is the main list: the scanner follows it wherever it moves.
+  const chooseList = async (value: string) => {
+    setListSaved(false);
+    const { error } = await supabase.rpc("set_device_list", { p_device_id: deviceId, p_list_id: value || null });
+    if (error) {
+      setProblem("השינוי נכשל");
+      return;
+    }
+    setDevice((d) => (d ? { ...d, target_list_id: value || null } : d));
+    setListSaved(true);
+  };
+  const mainName = lists.find((l) => l.is_active)?.name;
 
   const release = async () => {
     if (!window.confirm("המכשיר יוסר מהחשבון וייחשב 'לא משויך'. כדי להשתמש בו שוב יהיה צריך לאפס אותו ולהוסיף מחדש. להמשיך?")) return;
@@ -150,6 +178,30 @@ export function DeviceDetail({ deviceId }: { deviceId: string }) {
           </div>
           {savedName && <p className="text-accent text-sm">נשמר ✓</p>}
         </form>
+      )}
+
+      {canAct && lists.length > 1 && (
+        <div className="rounded-2xl bg-surface border p-4 shadow-sm flex flex-col gap-2">
+          <label htmlFor="device-list" className="text-sm text-muted">
+            הרשימה שהסורק ממלא
+          </label>
+          <select
+            id="device-list"
+            value={device.target_list_id ?? ""}
+            onChange={(e) => void chooseList(e.target.value)}
+            className="border rounded-lg px-3 py-2 bg-background text-base"
+          >
+            <option value="">הרשימה הראשית{mainName ? ` (כרגע: ${mainName})` : ""}</option>
+            {lists
+              .filter((l) => !l.is_active || device.target_list_id === l.id)
+              .map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                </option>
+              ))}
+          </select>
+          {listSaved && <p className="text-accent text-sm">נשמר ✓</p>}
+        </div>
       )}
 
       {canAct && (

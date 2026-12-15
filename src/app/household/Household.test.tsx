@@ -9,6 +9,7 @@ const members = [
 ];
 const rpc = vi.fn();
 let inviteError: { message: string } | null = null;
+let roleError: { message: string } | null = null;
 const table = (rows: unknown[]) => {
   const chain: Record<string, unknown> = {};
   for (const m of ["select", "eq", "is"]) chain[m] = () => chain;
@@ -22,6 +23,7 @@ vi.mock("@/lib/supabase/client", () => ({
       if (name === "list_household_members") return Promise.resolve({ data: members, error: null });
       if (name === "create_household_invite")
         return Promise.resolve(inviteError ? { data: null, error: inviteError } : { data: "tok", error: null });
+      if (name === "set_member_role" && roleError) return Promise.resolve({ data: null, error: roleError });
       return Promise.resolve({ data: "ok", error: null });
     },
     from: () => table([]),
@@ -32,6 +34,7 @@ const { Household } = await import("./Household");
 beforeEach(() => {
   rpc.mockReset();
   inviteError = null;
+  roleError = null;
 });
 
 /** A plan as my_plan() returns it: `members` places, `taken` of them used. */
@@ -107,6 +110,17 @@ describe("Household", () => {
       await inviteSomeone();
       expect(await screen.findByText(/יש מקום ל־3 אנשים/)).toBeTruthy();
       expect(screen.getByRole("link", { name: /Plus/ }).getAttribute("href")).toBe("/plan");
+    });
+
+    it("the Plus link goes with the full-household message, not with what fails next", async () => {
+      inviteError = { message: "plan_limit" };
+      roleError = { message: "boom" };
+      render(<Household householdId="h1" myRole="owner" myUserId="me" plan={planWith(3, 3)} />);
+      await inviteSomeone();
+      expect(await screen.findByRole("link", { name: /Plus/ })).toBeTruthy();
+      fireEvent.change(await screen.findByDisplayValue("חבר"), { target: { value: "viewer" } });
+      expect(await screen.findByText("שינוי התפקיד נכשל")).toBeTruthy();
+      expect(screen.queryByRole("link", { name: /Plus/ })).toBeNull();
     });
 
     it("any other failure is just a failure", async () => {

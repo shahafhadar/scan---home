@@ -11,10 +11,13 @@ export const lineText = (item: ListLine): string => {
   return `• ${name}${many ? ` ×${item.quantity}${item.unit ? ` ${item.unit}` : ""}` : ""}`;
 };
 
-/** The text that goes to the person's phone. Null when there is nothing to send. */
-export const formatListSms = (items: ListLine[]): string | null => {
+/**
+ * The text that goes to the person's phone. Null when there is nothing to
+ * send. `title` names a list other than the main one, so the text says which.
+ */
+export const formatListSms = (items: ListLine[], title = "רשימת הקניות"): string | null => {
   if (items.length === 0) return null;
-  const head = `רשימת הקניות (${items.length}):`;
+  const head = `${title} (${items.length}):`;
   const lines: string[] = [];
   let length = head.length;
   for (const item of items) {

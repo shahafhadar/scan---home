@@ -19,7 +19,7 @@ type Allowance = { ok: boolean; reason?: "too_often" | "plan_limit" | "no_househ
 // `code` is what the screen switches on; the wording lives there.
 const refuse = (status: number, code: string) => Response.json({ error: code }, { status });
 
-export async function POST() {
+export async function POST(request: Request) {
   const supabase = await supabaseServer();
   if (!supabase || !smsConfigured()) return refuse(503, "not_set_up");
 
@@ -31,18 +31,21 @@ export async function POST() {
   const to = user.phone_confirmed_at ? toE164(user.phone ?? "") : null;
   if (!to) return refuse(409, "no_phone");
 
-  // The list of the household the person is working in.
+  // The list the person is looking at, of the household they are working in;
+  // without one, that household's main list. A list id from anywhere else
+  // finds nothing: the query is the person's own, under RLS, and names the
+  // household.
+  const wanted = await request
+    .json()
+    .then((body: { list_id?: unknown }) => (typeof body?.list_id === "string" ? body.list_id : null))
+    .catch(() => null);
   const { data: household } = await supabase.rpc("my_current_household");
   if (!household) return refuse(404, "no_list");
-  const { data: lists } = await supabase
-    .from("lists")
-    .select("id")
-    .eq("household_id", household)
-    .eq("is_active", true)
-    .is("archived_at", null)
-    .limit(1);
-  const listId = lists?.[0]?.id as string | undefined;
-  if (!listId) return refuse(404, "no_list");
+  const open = supabase.from("lists").select("id, name, is_active").eq("household_id", household).is("archived_at", null);
+  const { data: lists } = await (wanted ? open.eq("id", wanted) : open.eq("is_active", true)).limit(1);
+  const list = lists?.[0] as { id: string; name: string; is_active: boolean } | undefined;
+  if (!list) return refuse(404, "no_list");
+  const listId = list.id;
 
   const { data: rows, error } = await supabase
     .from("list_items")
@@ -52,7 +55,7 @@ export async function POST() {
     .order("updated_at", { ascending: false });
   if (error) return refuse(500, "read_failed");
 
-  const text = formatListSms((rows ?? []) as ListLine[]);
+  const text = formatListSms((rows ?? []) as ListLine[], list.is_active ? undefined : list.name);
   if (!text) return refuse(400, "empty");
 
   const { data: allowance, error: limitError } = await supabase.rpc("reserve_list_sms");

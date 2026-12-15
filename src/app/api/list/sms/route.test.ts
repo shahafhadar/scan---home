@@ -15,9 +15,14 @@ let household: string | null;
 const reserve = vi.fn();
 
 // Just enough of the Supabase client for this route: a chain that ends in rows.
-const table = (rows: () => unknown[]) => {
+let listFilters: Record<string, unknown>;
+const table = (rows: () => unknown[], filters?: Record<string, unknown>) => {
   const chain: Record<string, unknown> = {};
-  for (const method of ["select", "eq", "is", "limit", "order"]) chain[method] = () => chain;
+  for (const method of ["select", "is", "limit", "order"]) chain[method] = () => chain;
+  chain.eq = (column: string, value: unknown) => {
+    if (filters) filters[column] = value;
+    return chain;
+  };
   chain.then = (resolve: (v: unknown) => void) => resolve({ data: rows(), error: null });
   return chain;
 };
@@ -31,7 +36,7 @@ vi.mock("@/server/db", () => ({
 vi.mock("@/lib/supabase/server", () => ({
   supabaseServer: async () => ({
     auth: { getUser: async () => ({ data: { user: user ? { id: "u1", ...user } : null } }) },
-    from: (name: string) => table(() => (name === "lists" ? lists : items)),
+    from: (name: string) => (name === "lists" ? table(() => lists, listFilters) : table(() => items)),
     rpc: async (name: string) => {
       if (name === "my_current_household") return { data: household, error: null };
       reserve(name);
@@ -41,8 +46,12 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 const { POST } = await import("./route");
 
-const call = async () => {
-  const response = await POST();
+const call = async (body?: unknown) => {
+  const request = new Request("https://app.test/api/list/sms", {
+    method: "POST",
+    ...(body === undefined ? {} : { body: JSON.stringify(body), headers: { "content-type": "application/json" } }),
+  });
+  const response = await POST(request);
   return { status: response.status, body: (await response.json()) as Record<string, unknown> };
 };
 
@@ -55,7 +64,8 @@ beforeEach(() => {
   vi.stubEnv("SMS019_SOURCE", "HomeOne");
   vi.spyOn(console, "error").mockImplementation(() => {});
   user = { phone: "972501234567", phone_confirmed_at: "2026-11-17T10:00:00Z" };
-  lists = [{ id: "l1" }];
+  lists = [{ id: "l1", name: "רשימת קניות", is_active: true }];
+  listFilters = {};
   items = [{ name: "חלב", quantity: 2, unit: null, identified: true, barcode: "7290000066318" }];
   allowance = { ok: true, used: 1, limit: 3 };
   household = "h1";
@@ -68,6 +78,26 @@ describe("POST /api/list/sms", () => {
     expect(body).toEqual({ ok: true, to: "050-123-4567", used: 1, limit: 3 });
     expect(reserve).toHaveBeenCalledWith("reserve_list_sms");
     expect(sendSms).toHaveBeenCalledWith("+972501234567", "רשימת הקניות (1):\n• חלב ×2");
+  });
+
+  it("without a list named, texts the household's main list", async () => {
+    await call();
+    expect(listFilters).toMatchObject({ household_id: "h1", is_active: true });
+  });
+
+  it("texts the list the person is looking at, by name, and only within their household", async () => {
+    lists = [{ id: "l2", name: "פארם", is_active: false }];
+    const { status } = await call({ list_id: "l2" });
+    expect(status).toBe(200);
+    expect(listFilters).toMatchObject({ household_id: "h1", id: "l2" });
+    expect(listFilters).not.toHaveProperty("is_active");
+    expect(sendSms).toHaveBeenCalledWith("+972501234567", "פארם (1):\n• חלב ×2");
+  });
+
+  it("a list that is not theirs to send is no list at all", async () => {
+    lists = [];
+    expect(await call({ list_id: "someone-elses" })).toEqual({ status: 404, body: { error: "no_list" } });
+    expect(reserve).not.toHaveBeenCalled();
   });
 
   it("does nothing when SMS is not set up", async () => {

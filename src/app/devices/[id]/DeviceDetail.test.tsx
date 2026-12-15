@@ -6,13 +6,17 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, refresh: vi.fn(
 
 let device: Record<string, unknown> | null;
 let role: string | null;
+let lists: { id: string; name: string; is_active: boolean }[];
 const rpc = vi.fn();
 const updateMock = vi.fn();
 
-const table = () => {
+const table = (name: string) => {
   const chain: Record<string, unknown> = {};
   chain.select = () => chain;
   chain.eq = () => chain;
+  chain.is = () => chain;
+  chain.order = () => chain;
+  if (name === "lists") chain.then = (resolve: (v: unknown) => void) => resolve({ data: lists, error: null });
   chain.maybeSingle = () => Promise.resolve({ data: device, error: null });
   chain.update = (patch: unknown) => {
     updateMock(patch);
@@ -23,9 +27,9 @@ const table = () => {
 
 vi.mock("@/lib/supabase/client", () => ({
   supabaseBrowser: () => ({
-    from: () => table(),
-    rpc: (name: string) => {
-      rpc(name);
+    from: (name: string) => table(name),
+    rpc: (name: string, args?: unknown) => {
+      rpc(name, args);
       if (name === "my_role_in") return Promise.resolve({ data: role, error: null });
       return Promise.resolve({ data: "cmd-1", error: null });
     },
@@ -51,8 +55,10 @@ beforeEach(() => {
     ota_state: null,
     ota_target_version: null,
     ota_rejected_version: null,
+    target_list_id: null,
   };
   role = "owner";
+  lists = [{ id: "l1", name: "רשימת קניות", is_active: true }];
 });
 afterEach(() => cleanup());
 
@@ -103,7 +109,7 @@ describe("DeviceDetail", () => {
   it("hides owner-only actions and the rename form from a viewer", async () => {
     role = "viewer";
     render(<DeviceDetail deviceId="d1" />);
-    await waitFor(() => expect(rpc).toHaveBeenCalledWith("my_role_in"));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith("my_role_in", expect.anything()));
     expect(screen.queryByText("איפוס לברירת מחדל")).toBeNull();
     expect(screen.queryByText("הסרת המכשיר מהחשבון")).toBeNull();
     expect(screen.queryByRole("button", { name: "שמירה" })).toBeNull();
@@ -113,5 +119,41 @@ describe("DeviceDetail", () => {
     device = null;
     render(<DeviceDetail deviceId="missing" />);
     expect(await screen.findByText(/לא נמצא/)).toBeTruthy();
+  });
+});
+
+describe("the list a scanner fills", () => {
+  it("is not asked about while the household has one list", async () => {
+    render(<DeviceDetail deviceId="d1" />);
+    await screen.findByText("מטבח");
+    expect(screen.queryByLabelText("הרשימה שהסורק ממלא")).toBeNull();
+  });
+
+  it("follows the main list by default, and can be given a list of its own", async () => {
+    lists = [
+      { id: "l1", name: "רשימת קניות", is_active: true },
+      { id: "l2", name: "אמבטיה", is_active: false },
+    ];
+    render(<DeviceDetail deviceId="d1" />);
+    const select = (await screen.findByLabelText("הרשימה שהסורק ממלא")) as HTMLSelectElement;
+    expect(select.value).toBe("");
+    expect(screen.getByRole("option", { name: "הרשימה הראשית (כרגע: רשימת קניות)" })).toBeTruthy();
+    fireEvent.change(select, { target: { value: "l2" } });
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith("set_device_list", { p_device_id: "d1", p_list_id: "l2" }));
+    expect(await screen.findByText("נשמר ✓")).toBeTruthy();
+    fireEvent.change(select, { target: { value: "" } });
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith("set_device_list", { p_device_id: "d1", p_list_id: null }));
+  });
+
+  it("a viewer is not offered the choice", async () => {
+    role = "viewer";
+    lists = [
+      { id: "l1", name: "רשימת קניות", is_active: true },
+      { id: "l2", name: "אמבטיה", is_active: false },
+    ];
+    render(<DeviceDetail deviceId="d1" />);
+    await screen.findByText("מטבח");
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith("my_role_in", expect.anything()));
+    expect(screen.queryByLabelText("הרשימה שהסורק ממלא")).toBeNull();
   });
 });
