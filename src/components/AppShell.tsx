@@ -57,11 +57,11 @@ export function AppShell({ current, children }: { current: Section; children: Re
   return (
     <div className="min-h-dvh">
       <SessionWatcher />
-      <header className="border-b bg-surface/80 backdrop-blur md:sticky md:top-0 md:z-20">
+      <header className="border-b bg-background/85 backdrop-blur md:sticky md:top-0 md:z-20">
         <div className="mx-auto flex max-w-lg md:max-w-3xl items-center gap-3 px-4 safe-top pb-3">
           <Link href="/" className="flex items-center gap-2 me-auto">
             <Logo />
-            <span className="font-bold tracking-tight">scan home</span>
+            <span className="font-semibold tracking-tight">scan home</span>
           </Link>
           <nav aria-label="ראשי" className="hidden md:flex rounded-full bg-border/60 p-1">
             {tabs.map((tab) => (
@@ -86,7 +86,7 @@ export function AppShell({ current, children }: { current: Section; children: Re
 
       <nav
         aria-label="ראשי"
-        className="md:hidden fixed inset-x-0 bottom-0 z-20 border-t bg-surface/95 backdrop-blur pb-[env(safe-area-inset-bottom)]"
+        className="md:hidden fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 backdrop-blur pb-[env(safe-area-inset-bottom)]"
       >
         <div className="mx-auto max-w-lg grid grid-cols-3">
           {tabs.map((tab) => (
@@ -94,10 +94,11 @@ export function AppShell({ current, children }: { current: Section; children: Re
               key={tab.id}
               href={tab.href}
               aria-current={tab.id === current ? "page" : undefined}
-              className={`h-[var(--tabbar-h)] flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
+              className={`relative h-[var(--tabbar-h)] flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
                 tab.id === current ? "text-accent" : "text-muted"
               }`}
             >
+              {tab.id === current && <span aria-hidden="true" className="absolute top-0 h-0.5 w-8 rounded-full bg-accent" />}
               {tab.icon}
               {tab.label}
             </Link>

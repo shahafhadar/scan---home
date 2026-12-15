@@ -111,16 +111,16 @@ export function ListBar({
   };
 
   return (
-    <div className="mb-4 flex flex-col gap-2">
-      <div className="flex items-center gap-2 overflow-x-auto -mx-1 px-1 pb-1">
+    <div className="mb-2 flex flex-col gap-2">
+      <div className="flex items-center gap-5 overflow-x-auto">
         {open.length > 1 &&
           open.map((l) => (
             <button
               key={l.id}
               aria-pressed={l.id === currentId}
               onClick={() => onChoose(l.id)}
-              className={`shrink-0 rounded-full border px-3 py-1.5 text-sm whitespace-nowrap ${
-                l.id === currentId ? "bg-accent text-accent-foreground border-accent font-medium" : "bg-surface"
+              className={`shrink-0 border-b-2 py-2 text-[0.9375rem] whitespace-nowrap transition-colors ${
+                l.id === currentId ? "border-accent font-semibold" : "border-transparent text-muted"
               }`}
             >
               {l.name}
@@ -134,7 +134,7 @@ export function ListBar({
               setConfirmArchive(false);
             }}
             aria-expanded={managing}
-            className="shrink-0 rounded-full border border-dashed px-3 py-1.5 text-sm text-muted whitespace-nowrap"
+            className="shrink-0 py-2 text-sm text-muted whitespace-nowrap"
           >
             {managing ? "סגירה" : open.length > 1 ? "ניהול רשימות" : "+ רשימה נוספת"}
           </button>
@@ -142,7 +142,7 @@ export function ListBar({
       </div>
 
       {managing && !readOnly && (
-        <div className="rounded-2xl bg-surface border p-4 shadow-sm flex flex-col gap-4 text-sm">
+        <div className="rounded-xl bg-surface border p-4 flex flex-col gap-4 text-sm">
           <form onSubmit={create} className="flex flex-col gap-1.5">
             <label htmlFor="new-list" className="font-medium">
               רשימה חדשה
