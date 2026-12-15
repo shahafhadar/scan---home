@@ -1,7 +1,11 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn(), push: vi.fn() }) }));
+const { offer } = vi.hoisted(() => ({
+  offer: vi.fn<(moment: string, options?: { onUpgraded?: () => void; force?: boolean }) => Promise<boolean>>(async () => true),
+}));
+vi.mock("@/components/UpgradeSheet", () => ({ useUpgrade: () => ({ offer }) }));
 
 const members = [
   { user_id: "me", email: "me@example.test", role: "owner" },
@@ -42,6 +46,9 @@ const planWith = (members: number | null, taken: number, household = "h1") => ({
   household_id: household,
   tier: members === null ? ("plus" as const) : ("free" as const),
   ends_at: null,
+  role: "owner" as const,
+  can_upgrade: true,
+  trial: { available: members !== null, active: false, days: 14 },
   limits: { sms_per_month: 3, devices: 1, lists: 1, members, history_days: 30 },
   plus: { sms_per_month: 30, devices: 5, lists: 10, members: null, history_days: null },
   usage: { sms_per_month: 0, devices: 0, lists: 1, members: taken },
@@ -51,6 +58,7 @@ const inviteSomeone = async () => {
   fireEvent.change(await screen.findByLabelText("המייל של מי שמזמינים"), { target: { value: "new@example.test" } });
   fireEvent.click(screen.getByRole("button", { name: "הזמנה" }));
 };
+beforeEach(() => offer.mockClear());
 afterEach(() => cleanup());
 
 describe("Household", () => {
@@ -110,6 +118,39 @@ describe("Household", () => {
       await inviteSomeone();
       expect(await screen.findByText(/יש מקום ל־3 אנשים/)).toBeTruthy();
       expect(screen.getByRole("link", { name: /Plus/ }).getAttribute("href")).toBe("/plan");
+    });
+
+    it("offers Plus when the household is full, and invites once it is on", async () => {
+      inviteError = { message: "plan_limit" };
+      render(<Household householdId="h1" myRole="owner" myUserId="me" plan={planWith(3, 3)} />);
+      await inviteSomeone();
+      await waitFor(() => expect(offer).toHaveBeenCalledWith("member", { onUpgraded: expect.any(Function) }));
+
+      // Plus started: the person who was refused is invited, with what was typed.
+      inviteError = null;
+      rpc.mockClear();
+      offer.mock.calls[0]![1]!.onUpgraded!();
+      await waitFor(() =>
+        expect(rpc).toHaveBeenCalledWith("create_household_invite", { p_household_id: "h1", p_email: "new@example.test", p_role: "member" }),
+      );
+    });
+
+    it("a full household can ask what Plus is before it is refused anything; one with room cannot", async () => {
+      const { unmount } = render(<Household householdId="h1" myRole="owner" myUserId="me" plan={planWith(3, 3)} />);
+      fireEvent.click(await screen.findByRole("button", { name: /רוצים עוד/ }));
+      expect(offer).toHaveBeenCalledWith("member", { force: true, onUpgraded: expect.any(Function) });
+      unmount();
+      render(<Household householdId="h1" myRole="owner" myUserId="me" plan={planWith(3, 1)} />);
+      await screen.findByText(/1 מתוך 3 מקומות/);
+      expect(screen.queryByRole("button", { name: /רוצים עוד/ })).toBeNull();
+    });
+
+    it("any other refusal is not an offer", async () => {
+      inviteError = { message: "boom" };
+      render(<Household householdId="h1" myRole="owner" myUserId="me" plan={planWith(3, 1)} />);
+      await inviteSomeone();
+      await screen.findByText("ההזמנה נכשלה");
+      expect(offer).not.toHaveBeenCalled();
     });
 
     it("the Plus link goes with the full-household message, not with what fails next", async () => {

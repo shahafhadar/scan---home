@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { UpgradeProvider } from "@/components/UpgradeSheet";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -30,7 +31,9 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="he" dir="rtl">
-      <body className="antialiased">{children}</body>
+      <body className="antialiased">
+        <UpgradeProvider>{children}</UpgradeProvider>
+      </body>
     </html>
   );
 }

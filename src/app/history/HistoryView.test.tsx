@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HistoryPage, HistoryScan, Insights } from "@/lib/history";
 
 const rpc = vi.fn();
+const refresh = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push: vi.fn() }) }));
 let next: { data: HistoryPage | null; error: { message: string } | null };
 
 vi.mock("@/lib/supabase/client", () => ({
@@ -27,7 +29,7 @@ const scan = (over: Partial<HistoryScan> = {}): HistoryScan => ({
   device_name: "מטבח",
   ...over,
 });
-const page = (over: Partial<HistoryPage> = {}): HistoryPage => ({ since: null, more: false, scans: [scan()], ...over });
+const page = (over: Partial<HistoryPage> = {}): HistoryPage => ({ since: null, older: null, more: false, scans: [scan()], ...over });
 const thirtyDaysAgo = () => new Date(Date.now() - 30 * 24 * HOUR).toISOString();
 
 const plusInsights: Insights = {
@@ -72,7 +74,19 @@ describe("HistoryView", () => {
     render(<HistoryView householdId="h1" first={page({ since: thirtyDaysAgo() })} insights={{ available: false }} />);
     expect(screen.getByText(/כאן רואים 30 יום אחורה/)).toBeTruthy();
     expect(screen.getByText(/ב־Plus: מה נקנה הכי הרבה/)).toBeTruthy();
-    expect(screen.getAllByRole("link").every((a) => a.getAttribute("href") === "/plan")).toBe(true);
+    // Two ways to ask what Plus is: under the scans, and on the locked insights.
+    expect(screen.getAllByRole("button", { name: /Plus/ })).toHaveLength(2);
+  });
+
+  it("says how many older scans the window hides", () => {
+    render(<HistoryView householdId="h1" first={page({ since: thirtyDaysAgo(), older: 12 })} insights={null} />);
+    expect(screen.getByText(/יש עוד 12 סריקות ישנות יותר\. כאן רואים 30 יום אחורה/)).toBeTruthy();
+    cleanup();
+    render(<HistoryView householdId="h1" first={page({ since: thirtyDaysAgo(), older: 1 })} insights={null} />);
+    expect(screen.getByText(/יש עוד סריקה אחת ישנה יותר/)).toBeTruthy();
+    cleanup();
+    render(<HistoryView householdId="h1" first={page({ since: thirtyDaysAgo(), older: 0 })} insights={null} />);
+    expect(screen.queryByText(/יש עוד/)).toBeNull();
   });
 
   it("nothing scanned yet: says so, in the plan's window", () => {
@@ -118,7 +132,7 @@ describe("HistoryView", () => {
     expect(screen.getByText("8")).toBeTruthy();
     // No window, so no Plus pitch.
     expect(screen.queryByText(/כאן רואים/)).toBeNull();
-    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Plus/ })).toBeNull();
   });
 
   it("Plus with nothing scanned yet: insights wait for scans", () => {

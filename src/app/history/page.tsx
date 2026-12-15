@@ -25,7 +25,9 @@ export default async function HistoryPage() {
   ]);
   return (
     <AppShell current="list">
+      {/* The plan changes what the first page is; a new key starts the screen over from it. */}
       <HistoryView
+        key={(first as Page | null)?.since ? "window" : "all"}
         householdId={household as string}
         first={(first as Page | null) ?? null}
         insights={(insights as Insights | null) ?? null}

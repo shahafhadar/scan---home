@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { TrialBanner } from "@/components/TrialBanner";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { ListBar, type ListRow } from "./ListBar";
 import { SendListButton } from "./SendListButton";
@@ -225,6 +226,8 @@ export function ShoppingList() {
           {live ? "● חי" : "○ מתחבר"}
         </span>
       </header>
+
+      <TrialBanner />
 
       {list && (
         <ListBar

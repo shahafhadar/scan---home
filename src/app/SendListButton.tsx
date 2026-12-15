@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
+import { PlusButton } from "@/components/PlusButton";
 import { PlusLink } from "@/components/PlusLink";
+import { useUpgrade } from "@/components/UpgradeSheet";
 import { smsEnabled } from "@/lib/features";
 import { left } from "@/lib/plan";
 
@@ -27,6 +29,7 @@ const fallback = "ההודעה לא נשלחה. נסו שוב בעוד רגע.";
 /** Texts the list on screen (`listId`), or the household's main list. */
 export function SendListButton({ listId }: { listId?: string }) {
   const [state, setState] = useState<State>({ kind: "idle" });
+  const { offer } = useUpgrade();
 
   // The "sent" note goes away on its own.
   useEffect(() => {
@@ -50,6 +53,8 @@ export function SendListButton({ listId }: { listId?: string }) {
       setState(
         response.ok ? { kind: "sent", to: body.to ?? "", ...allowance } : { kind: "error", code: body.error ?? "", ...allowance },
       );
+      // The month's texts are used up: offer Plus, and send once it is on.
+      if (body.error === "plan_limit") void offer("sms", { onUpgraded: () => void send() });
     } catch {
       setState({ kind: "error", code: "" });
     }
@@ -72,6 +77,12 @@ export function SendListButton({ listId }: { listId?: string }) {
             נשלח אל <span dir="ltr">{state.to}</span>
             {typeof state.used === "number" && typeof state.limit === "number" && (
               <span className="text-muted"> · נשארו {left(state.used, state.limit)} מתוך {state.limit} החודש</span>
+            )}
+            {typeof state.used === "number" && typeof state.limit === "number" && left(state.used, state.limit) === 0 && (
+              <>
+                {" "}
+                · <PlusButton moment="sms">רוצים עוד? ←</PlusButton>
+              </>
             )}
           </p>
         )}

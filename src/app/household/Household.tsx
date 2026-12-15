@@ -1,7 +1,9 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { PlusButton } from "@/components/PlusButton";
 import { PlusLink } from "@/components/PlusLink";
+import { useUpgrade } from "@/components/UpgradeSheet";
 import type { HouseholdPlan } from "@/lib/plan";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
@@ -28,6 +30,7 @@ export function Household({
 }) {
   const supabase = supabaseBrowser();
   const router = useRouter();
+  const { offer } = useUpgrade();
   const [members, setMembers] = useState<Member[]>([]);
   const [invites, setInvites] = useState<Invite[]>([]);
   const [email, setEmail] = useState("");
@@ -62,8 +65,7 @@ export function Household({
 
   if (!householdId) return <p className="text-muted">אין משק בית לנהל.</p>;
 
-  const invite = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const sendInvite = async () => {
     setProblem(null);
     setLink(null);
     const { data, error } = await supabase.rpc("create_household_invite", {
@@ -78,6 +80,8 @@ export function Household({
           : `במנוי של הבית יש מקום ל־${seatLimit} אנשים, כולל הזמנות שעוד לא נוצלו. אפשר לבטל הזמנה פתוחה כדי לפנות מקום.`,
         true,
       );
+      // The household is full: offer Plus, and invite once it is on.
+      void offer("member", { onUpgraded: () => void sendInvite() });
       return;
     }
     if (error || !data) {
@@ -193,9 +197,23 @@ export function Household({
           {ownPlan && seatLimit !== null && (
             <p className="text-sm text-muted mb-2">
               {ownPlan.usage.members} מתוך {seatLimit} מקומות בבית תפוסים, כולל הזמנות שעוד לא נוצלו.
+              {ownPlan.usage.members >= seatLimit && (
+                <>
+                  {" "}
+                  <PlusButton moment="member" onUpgraded={() => router.refresh()}>
+                    רוצים עוד? ←
+                  </PlusButton>
+                </>
+              )}
             </p>
           )}
-          <form onSubmit={invite} className="flex flex-col gap-2">
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void sendInvite();
+            }}
+            className="flex flex-col gap-2"
+          >
             <input
               type="email"
               required

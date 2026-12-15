@@ -46,6 +46,37 @@
    - **באותו יום** מעדכנים את הטבלה ב-[`plans.md`](../plans.md) ב-PR.
    - חל מיד על כל הבתים במנוי הזה.
 
+## ניסיון חינם
+
+בעל בית מפעיל בעצמו ניסיון של 14 יום, פעם אחת לבית ([`plans.md`](../plans.md#ניסיון-חינם-והצעת-plus)).
+אין מה לעשות בשביל זה, אבל כך בודקים ומתקנים:
+
+- **רואים מי ניסה ומתי:**
+  ```sql
+  select started_at from public.plan_trials where household_id = '<household-id>';
+  ```
+- **בית שביקש ניסיון נוסף** (מתנה, פיצוי): לא מוחקים את השורה. מעניקים Plus רגיל, עם `set_household_plan`
+  ותאריך סיום, כמו בצעד 1.
+- **לשנות את אורך הניסיון:** `plan_trial_days()` היא פונקציה, ולכן שינוי הוא מיגרציה חדשה ולא UPDATE.
+
+### כמה ממירים
+
+```sql
+select moment,
+       count(*) filter (where action = 'shown')     as shown,
+       count(*) filter (where action = 'dismissed') as dismissed,
+       count(*) filter (where action = 'trial')     as trials
+  from public.upgrade_prompts
+ where at > now() - interval '30 days'
+ group by moment
+ order by shown desc;
+```
+
+- **`shown`:** החלון נפתח. **`dismissed`:** "לא עכשיו". **`trials`:** ניסיון שהתחיל מאותו רגע
+  (גם מעמוד `/plan`, ואז `moment` ריק ולא נספר כאן).
+- **המספרים הם של בתים, לא של אנשים:** אין בטבלה מזהה משתמש.
+- **מעט נתונים, לא מסקנות.** כל עוד יש כמה בתים, אלה דוגמאות. אל תשנו ניסוח או רגע על סמך עשרה חלונות.
+
 ## איך יודעים שזה עבד
 
 ```sql
@@ -64,6 +95,8 @@ select at, meta from public.security_events
 | `no such household` | המזהה שגוי. מוצאים אותו שוב, בשאילתה למעלה |
 | המשתמש עדיין רואה "חינמי" | הוא עובד בבית אחר מזה ששודרג (בורר הבתים בעמוד "בני הבית"), או ש-`ends_at` כבר עבר |
 | בית שירד ל-free ויש בו יותר מהמגבלה | זה צפוי: מה שקיים נשאר. רק הוספה חדשה נחסמת |
+| בעל בית לוחץ "נסו Plus" ומקבל `trial_used` | הבית כבר ניסה. רואים ב-`plan_trials` מתי. אם צריך עוד, מעניקים Plus רגיל (צעד 1) |
+| חבר בבית לא רואה כפתור ניסיון | זה צפוי: רק בעל הבית מפעיל. הוא רואה "העתקת הודעה לבעל הבית" |
 
 ## קשור
 - [`plans.md`](../plans.md), [`account-support.md`](account-support.md),
