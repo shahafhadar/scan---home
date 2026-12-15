@@ -13,6 +13,13 @@
 | Supabase | `scan-home-dev` | `scan-home-prod` |
 | מי משנה | Claude או הבעלים, דרך PR | הבעלים בלבד, בהחלטה מפורשת |
 
+**מצב נוכחי (15.12.2026): עובדים על Development בלבד.** `scan-home-prod` מושהה (`INACTIVE`), וב-Vercel
+ה-Production מגיש רק את ה-commit הראשון של הפרויקט (דף ברירת המחדל של Next.js), לא את האפליקציה.
+האפליקציה האמיתית רצה רק מ-`develop`. לא מחזירים את `scan-home-prod` לפעולה ולא ממזגים ל-`main`
+בלי החלטה מפורשת של הבעלים, וראו קודם [`pull-requests.md`](pull-requests.md#שחרור-ל-production).
+**שימו לב:** ה-Preview של `develop` ו-Production הם אותו פרויקט Vercel (`scan-home`), ולכן השהיה
+של הפרויקט ב-Vercel מכבה גם את ה-Preview.
+
 ## המשתנים
 
 הרשימה המלאה, עם הסבר לכל משתנה, ב-[`.env.example`](../../.env.example). בקצרה:

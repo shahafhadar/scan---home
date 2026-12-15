@@ -1,4 +1,4 @@
-import { count, type HouseholdPlan, type Limits, type PlanKey } from "./plan";
+import type { HouseholdPlan, PlanKey } from "./plan";
 
 /**
  * Where an offer of Plus can be made: a moment the household's plan said no
@@ -8,11 +8,14 @@ import { count, type HouseholdPlan, type Limits, type PlanKey } from "./plan";
 export type Moment = "sms" | "device" | "list" | "member" | "history";
 
 type Words = {
-  /** Which limit this moment is about; the offer does not list it twice. */
+  /** Which limit this moment is about: it leads the list of what Plus gives, marked. */
   key: PlanKey;
   title: (plan: HouseholdPlan) => string;
-  /** What Plus changes here, in a sentence. Numbers come from the plan, not from here. */
-  lead: (plus: Limits) => string;
+  /**
+   * What Plus is for at this moment, in a line. It names no number: the
+   * numbers are in the list under it, which comes from the plan.
+   */
+  pitch: string;
   /** What the person wanted, for the note to the owner. */
   wanted: string;
 };
@@ -26,40 +29,31 @@ export const MOMENTS: Record<Moment, Words> = {
         : plan.limits.sms_per_month === 1
           ? "נגמרה השליחה של החודש"
           : `נגמרו ${plan.limits.sms_per_month} השליחות של החודש`,
-    lead: (plus) =>
-      plus.sms_per_month === null ? "ב־Plus שולחים בלי הגבלה." : `ב־Plus יש ${plus.sms_per_month} שליחות בחודש, לכל הבית.`,
+    pitch: "הרשימה מגיעה לטלפון של מי שיוצא לקנות.",
     wanted: "רציתי לשלוח את הרשימה ב־SMS, אבל השליחות של החודש נגמרו.",
   },
   device: {
     key: "devices",
     title: () => "רוצים סורק נוסף?",
-    lead: (plus) =>
-      plus.devices === null ? "ב־Plus אין הגבלה על מספר הסורקים." : `ב־Plus אפשר עד ${count(plus.devices, "סורק אחד", "סורקים")} בבית.`,
+    pitch: "סורק במטבח, סורק במזווה, ועוד אחד בכניסה.",
     wanted: "רציתי להוסיף סורק, אבל במנוי החינמי אין מקום לעוד סורק.",
   },
   list: {
     key: "lists",
     title: () => "רוצים עוד רשימה?",
-    lead: (plus) =>
-      plus.lists === null
-        ? "ב־Plus אין הגבלה על הרשימות, למשל סופר, פארם ומאפייה."
-        : `ב־Plus אפשר עד ${count(plus.lists, "רשימה אחת", "רשימות")} פתוחות, למשל סופר, פארם ומאפייה.`,
+    pitch: "רשימה לסופר, רשימה לפארם ורשימה למאפייה.",
     wanted: "רציתי להוסיף רשימה, אבל במנוי החינמי אין מקום לעוד רשימה.",
   },
   member: {
     key: "members",
     title: () => "הבית מלא",
-    lead: (plus) =>
-      plus.members === null ? "ב־Plus אין הגבלה על מספר האנשים בבית." : `ב־Plus אפשר עד ${count(plus.members, "אדם אחד", "אנשים")} בבית.`,
+    pitch: "כל מי שגר איתכם נכנס לרשימה, וקונה מאותו מקום.",
     wanted: "רציתי להזמין עוד מישהו לבית, אבל המקומות במנוי החינמי נגמרו.",
   },
   history: {
     key: "history_days",
     title: () => "רוצים לראות הכול?",
-    lead: (plus) =>
-      plus.history_days === null
-        ? "ב־Plus רואים את כל ההיסטוריה, ויש תובנות על מה שקונים הכי הרבה ומה עומד להיגמר."
-        : `ב־Plus רואים ${plus.history_days} יום אחורה.`,
+    pitch: "רואים מה נקנה, מתי, ומה כנראה עומד להיגמר.",
     wanted: "רציתי לראות את כל היסטוריית הסריקות, אבל במנוי החינמי רואים רק את החודש האחרון.",
   },
 };

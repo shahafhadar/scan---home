@@ -14,6 +14,8 @@
   --accent-foreground: #ffffff;
   --warn: #b45309;
   --danger: #b91c1c;
+  /* The tick next to what Plus gives: a plain green, whatever the brand green is. */
+  --tick: #16a34a;
   /* Height of the bottom tab bar on a phone. */
   --tabbar-h: 3.5rem;
 }
@@ -30,6 +32,7 @@
     --accent-foreground: #0b1a10;
     --warn: #fbbf24;
     --danger: #f87171;
+    --tick: #22c55e;
   }
 }
 
@@ -78,13 +81,47 @@ input[type="checkbox"] {
   accent-color: var(--accent);
 }
 
-/* An offer slides up from the bottom and fades in; nothing moves for people who ask for less motion. */
+/* The offer of Plus: it pops up in the middle of the screen, its list of what
+   Plus gives ticks itself off one by one, and the button catches the light now
+   and then. Nothing moves for people who ask for less motion: without the
+   media query below everything is simply there. */
+.cta-shine {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 40%;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.35), transparent);
+  transform: translateX(-120%) skewX(-20deg);
+  pointer-events: none;
+}
 @media (prefers-reduced-motion: no-preference) {
   .sheet-backdrop {
-    animation: sheet-fade 160ms ease-out;
+    animation: sheet-fade 200ms ease-out;
   }
   .sheet-panel {
-    animation: sheet-rise 240ms cubic-bezier(0.22, 1, 0.36, 1);
+    animation: sheet-pop 420ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+  .perk {
+    animation: perk-in 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: calc(200ms + var(--i, 0) * 70ms);
+  }
+  .perk-tick {
+    animation: tick-pop 380ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+    animation-delay: calc(260ms + var(--i, 0) * 70ms);
+  }
+  .perk-tick-path {
+    stroke-dasharray: 1;
+    animation: tick-draw 320ms ease-out both;
+    animation-delay: calc(380ms + var(--i, 0) * 70ms);
+  }
+  .plus-badge-star {
+    animation: star-twinkle 2.8s ease-in-out infinite;
+  }
+  .cta-shine {
+    animation: cta-shine 3.6s ease-in-out 1.4s infinite;
+  }
+  .notice-pop {
+    animation: sheet-pop 380ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
   }
 }
 @keyframes sheet-fade {
@@ -92,9 +129,43 @@ input[type="checkbox"] {
     opacity: 0;
   }
 }
-@keyframes sheet-rise {
+@keyframes sheet-pop {
   from {
     opacity: 0;
-    transform: translateY(24px);
+    transform: translateY(16px) scale(0.94);
+  }
+}
+@keyframes perk-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes tick-pop {
+  from {
+    transform: scale(0);
+  }
+}
+@keyframes tick-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+@keyframes star-twinkle {
+  0%,
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+  50% {
+    transform: scale(1.2) rotate(14deg);
+  }
+}
+@keyframes cta-shine {
+  0% {
+    transform: translateX(-120%) skewX(-20deg);
+  }
+  45%,
+  100% {
+    transform: translateX(260%) skewX(-20deg);
   }
 }

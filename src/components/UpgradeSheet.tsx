@@ -93,14 +93,49 @@ export function UpgradeProvider({ children }: { children: React.ReactNode }) {
       <div role="status" aria-live="polite" className="pointer-events-none">
         {notice && (
           <p
-            className="fixed inset-x-4 z-40 mx-auto max-w-md rounded-xl bg-foreground text-background px-4 py-3 text-sm shadow-lg text-center"
+            className="notice-pop fixed inset-x-4 z-40 mx-auto flex max-w-md items-center justify-center gap-2 rounded-2xl bg-foreground text-background px-4 py-3 text-sm font-medium shadow-lg"
             style={{ bottom: "calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 1rem)" }}
           >
+            <Tick />
             {notice}
           </p>
         )}
       </div>
     </UpgradeContext.Provider>
+  );
+}
+
+/** The green tick that goes next to everything Plus gives. It draws itself in, unless motion is turned down. */
+function Tick({ size = 22, index = 0 }: { size?: number; index?: number }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      aria-hidden="true"
+      className="perk-tick shrink-0"
+      style={{ "--i": index } as React.CSSProperties}
+    >
+      <circle cx="12" cy="12" r="11" fill="var(--tick)" />
+      <path
+        d="M7 12.6l3.3 3.3L17 9"
+        fill="none"
+        stroke="#fff"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        pathLength={1}
+        className="perk-tick-path"
+      />
+    </svg>
+  );
+}
+
+function Sparkle({ className = "" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" className={className} fill="currentColor">
+      <path d="M12 1.5l2.6 7.1 7.1 2.6-7.1 2.6L12 20.9l-2.6-7.1L2.3 11.2l7.1-2.6z" />
+    </svg>
   );
 }
 
@@ -187,13 +222,19 @@ function UpgradeSheet({
     }
   };
 
-  const others = planBenefits(plan.plus)
-    .filter((b) => b.key !== words.key)
-    .slice(0, 3);
+  // Everything Plus gives, each with its tick: what the person just asked for
+  // first, and marked, so the offer answers the question they have.
+  const all = planBenefits(plan.plus);
+  const asked = all.find((b) => b.key === words.key);
+  const perks: { key: string; text: string; asked?: boolean }[] = [
+    ...(asked ? [{ ...asked, asked: true }] : []),
+    ...all.filter((b) => b.key !== words.key),
+    { key: "household", text: "כל מי שבבית נהנה, ולא רק מי שהפעיל" },
+  ];
 
   return (
     <div
-      className="sheet-backdrop fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/40"
+      className="sheet-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
       onMouseDown={(event) => event.target === event.currentTarget && onClose(true)}
       onKeyDown={keys}
     >
@@ -202,17 +243,35 @@ function UpgradeSheet({
         role="dialog"
         aria-modal="true"
         aria-labelledby="upgrade-title"
-        className="sheet-panel w-full max-w-md rounded-t-3xl md:rounded-3xl bg-surface border shadow-xl p-5 safe-bottom flex flex-col gap-3 max-h-[90dvh] overflow-y-auto"
+        className="sheet-panel w-full max-w-md rounded-3xl bg-surface border shadow-2xl p-5 flex flex-col gap-3.5 max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain"
       >
-        <h2 id="upgrade-title" className="text-xl font-bold">
-          {words.title(plan)}
-        </h2>
-        <p>{words.lead(plan.plus)}</p>
-        <ul className="list-disc ps-5 text-sm text-muted flex flex-col gap-1">
-          {others.map((b) => (
-            <li key={b.key}>{b.text}</li>
-          ))}
-        </ul>
+        <div className="flex flex-col gap-2">
+          <span className="plus-badge inline-flex items-center gap-1.5 self-start rounded-full bg-accent-soft text-accent px-3 py-1 text-sm font-bold">
+            <Sparkle className="plus-badge-star" />
+            Plus
+          </span>
+          <h2 id="upgrade-title" className="text-2xl font-bold leading-tight">
+            {words.title(plan)}
+          </h2>
+          <p className="text-muted">{words.pitch}</p>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <p className="text-sm font-semibold text-muted">מה מקבלים ב־Plus</p>
+          <ul className="flex flex-col gap-1">
+            {perks.map((perk, i) => (
+              <li
+                key={perk.key}
+                className={`perk flex items-center gap-3 rounded-xl px-3 py-1.5 ${perk.asked ? "bg-accent-soft font-semibold" : ""}`}
+                style={{ "--i": i } as React.CSSProperties}
+              >
+                <Tick index={i} />
+                <span className="flex-1">{perk.text}</span>
+                {perk.asked && <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-xs text-accent">מה שחיפשתם</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
 
         {plan.can_upgrade ? (
           <>
@@ -221,13 +280,25 @@ function UpgradeSheet({
                 data-primary
                 onClick={() => void start()}
                 disabled={busy}
-                className="rounded-xl bg-accent text-accent-foreground py-3 font-medium disabled:opacity-60"
+                className="cta relative overflow-hidden rounded-2xl bg-accent text-accent-foreground py-3.5 text-lg font-bold shadow-lg transition-transform active:scale-[0.98] disabled:opacity-60"
               >
-                {busy ? "מפעיל…" : `נסו Plus ל־${plan.trial.days} יום בחינם`}
+                <span className="cta-shine" aria-hidden="true" />
+                <span className="relative inline-flex items-center justify-center gap-2">
+                  {!busy && <Sparkle />}
+                  {busy ? "מפעיל…" : `נסו Plus ל־${plan.trial.days} יום בחינם`}
+                </span>
               </button>
             )}
-            <p className="text-xs text-muted">
-              בלי כרטיס אשראי. אחרי הניסיון הבית חוזר לחינמי, ומה שיצרתם נשאר: רק הוספה חדשה מעבר למכסה נעצרת.
+            <ul className="flex flex-wrap justify-center gap-x-5 gap-y-1 text-sm">
+              {["בלי כרטיס אשראי", "נגמר לבד, בלי חיוב"].map((text, i) => (
+                <li key={text} className="perk flex items-center gap-1.5" style={{ "--i": perks.length + i } as React.CSSProperties}>
+                  <Tick size={16} index={perks.length + i} />
+                  {text}
+                </li>
+              ))}
+            </ul>
+            <p className="text-center text-xs text-muted">
+              אחרי הניסיון הבית חוזר לחינמי, ומה שיצרתם נשאר: רק הוספה חדשה מעבר למכסה נעצרת.
             </p>
           </>
         ) : (
@@ -236,18 +307,22 @@ function UpgradeSheet({
             {copied === "manual" && (
               <textarea readOnly dir="rtl" rows={3} value={message} onFocus={(e) => e.currentTarget.select()} className="border rounded-lg px-2 py-1.5 text-sm bg-background" />
             )}
-            <button data-primary onClick={() => void copy()} className="rounded-xl bg-accent text-accent-foreground py-3 font-medium">
+            <button
+              data-primary
+              onClick={() => void copy()}
+              className="rounded-2xl bg-accent text-accent-foreground py-3.5 text-lg font-bold shadow-lg transition-transform active:scale-[0.98]"
+            >
               {copied === "copied" ? "ההודעה הועתקה ✓" : "העתקת הודעה לבעל הבית"}
             </button>
           </>
         )}
 
         {problem && (
-          <p role="alert" className="text-danger text-sm">
+          <p role="alert" className="text-danger text-sm text-center">
             {problem}
           </p>
         )}
-        <button onClick={() => onClose(true)} className="rounded-xl py-2 text-muted">
+        <button onClick={() => onClose(true)} className="rounded-xl py-1 text-sm text-muted">
           {spent ? "סגירה" : "לא עכשיו"}
         </button>
       </div>
