@@ -84,7 +84,7 @@ export function EmailLogin({ next = "/" }: { next?: string }) {
         <p className="text-sm text-muted">
           פותחים את הקישור שבו, בכל דפדפן. הוא בתוקף לזמן קצר ולשימוש אחד.
         </p>
-        <details className="rounded-xl bg-background border px-3 py-2">
+        <details className="rounded-xl bg-surface border px-3 py-2">
           <summary className="text-sm cursor-pointer select-none">יש קוד במייל? אפשר להקליד אותו כאן</summary>
           <form onSubmit={verify} className="flex flex-col gap-3 mt-3">
             <input
@@ -133,7 +133,7 @@ export function EmailLogin({ next = "/" }: { next?: string }) {
         value={email}
         onChange={(e) => setEmail(e.target.value)}
         placeholder="you@example.com"
-        className="border rounded-xl px-3 py-3 bg-background focus:outline-2 focus:outline-accent"
+        className="border rounded-xl px-3 py-3 bg-surface focus:outline-2 focus:outline-accent"
       />
       <Turnstile onToken={setCaptcha} resetKey={captchaReset} />
       <button disabled={state === "sending"} className="rounded-xl bg-accent text-accent-foreground py-3 font-medium disabled:opacity-60">

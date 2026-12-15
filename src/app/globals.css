@@ -37,11 +37,14 @@
 }
 
 @theme inline {
+  --font-sans: var(--font-plex), system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, "SF Mono", Menlo, monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-surface: var(--surface);
   --color-muted: var(--muted);
   --color-border: var(--border);
+  --color-tick: var(--tick);
   --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft);
   --color-accent-foreground: var(--accent-foreground);
@@ -52,7 +55,7 @@
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  font-family: var(--font-sans);
 }
 
 * {
@@ -168,4 +171,120 @@ input[type="checkbox"] {
   100% {
     transform: translateX(260%) skewX(-20deg);
   }
+}
+
+/* ------------------------------------------------------------ the list */
+
+/* The tick in a round box: the tick draws itself when the box is checked. */
+.check-tick {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+input:checked + .check .check-tick {
+  stroke-dashoffset: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .check {
+    transition:
+      background-color 160ms ease-out,
+      border-color 160ms ease-out,
+      transform 160ms ease-out;
+  }
+  .check-tick {
+    transition: stroke-dashoffset 220ms ease-out 60ms;
+  }
+  input:checked + .check {
+    animation: check-pop 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  /* A row that has just been bought folds away; one that a scanner has just
+     added lands with a green wash that fades. Both say "that happened". */
+  .row-leaving {
+    animation: row-fold 380ms ease-in forwards;
+  }
+  .row-arrived {
+    animation: row-arrive 2400ms ease-out both;
+  }
+
+  /* Details that open: one height transition, no jump. */
+  .reveal {
+    transition: grid-template-rows 220ms ease-out;
+  }
+
+  /* The scan line over the empty list's barcode. */
+  .scan-line {
+    animation: scan-sweep 2.6s ease-in-out infinite;
+  }
+}
+@keyframes check-pop {
+  50% {
+    transform: scale(1.18);
+  }
+}
+@keyframes row-fold {
+  0% {
+    opacity: 1;
+    max-height: 5rem;
+  }
+  35% {
+    opacity: 0.5;
+  }
+  100% {
+    opacity: 0;
+    max-height: 0;
+    padding-block: 0;
+  }
+}
+@keyframes row-arrive {
+  0% {
+    background-color: color-mix(in srgb, var(--accent) 22%, transparent);
+    transform: translateY(-6px);
+    opacity: 0;
+  }
+  12% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+@keyframes scan-sweep {
+  0%,
+  100% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  10%,
+  90% {
+    opacity: 1;
+  }
+  50% {
+    transform: translateY(var(--scan-h, 56px));
+  }
+}
+
+.reveal {
+  display: grid;
+  grid-template-rows: 0fr;
+}
+.reveal[data-open="true"] {
+  grid-template-rows: 1fr;
+}
+.reveal > div {
+  overflow: hidden;
+}
+
+/* A row of a settings list: the whole row is the target, and it says where it goes. */
+.row-link {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3.5rem;
+  padding-block: 0.625rem;
+  text-align: start;
+}
+.row-link:active {
+  background: color-mix(in srgb, var(--foreground) 5%, transparent);
 }

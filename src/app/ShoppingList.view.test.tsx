@@ -8,7 +8,7 @@ const { offer } = vi.hoisted(() => ({
 vi.mock("@/components/UpgradeSheet", () => ({ useUpgrade: () => ({ offer }) }));
 const listQueries: Record<string, unknown>[] = [];
 const itemQueries: Record<string, unknown>[] = [];
-const item = (id: string, list_id: string, name: string) => ({ id, list_id, barcode: null, name, quantity: 1, unit: null, status: "pending", identified: true, note: null, created_at: "2026-12-10T09:00:00Z", updated_at: "2026-12-10T10:00:00Z" });
+const item = (id: string, list_id: string, name: string, barcode: string | null = null) => ({ id, list_id, barcode, name, quantity: 1, unit: null, status: "pending", identified: true, note: null, created_at: "2026-12-10T09:00:00Z", updated_at: "2026-12-10T10:00:00Z" });
 const items = [item("i1", "l1", "חלב"), item("i2", "l2", "שמפו")];
 const list = (id: string, name: string, is_active = false, archived_at: string | null = null) => ({ id, name, household_id: "h-current", is_active, archived_at });
 let lists: ReturnType<typeof list>[];
@@ -39,8 +39,10 @@ const query = (table: string) => {
   return chain;
 };
 const channel = { on: () => channel, subscribe: () => channel };
-vi.mock("@/lib/supabase/client", () => ({
-  supabaseBrowser: () => ({
+// One client for every call, as in the app: a new object per render made the
+// component reload forever, which hid whatever a test did to the list.
+vi.mock("@/lib/supabase/client", () => {
+  const client = {
     rpc: async (name: string, args?: Record<string, unknown>) => {
       if (name === "my_current_household") return { data: "h-current", error: null };
       if (name === "my_role_in") return { data: role, error: null };
@@ -51,8 +53,9 @@ vi.mock("@/lib/supabase/client", () => ({
     from: (table: string) => query(table),
     channel: () => channel,
     removeChannel: async () => {},
-  }),
-}));
+  };
+  return { supabaseBrowser: () => client };
+});
 const { ShoppingList } = await import("./ShoppingList");
 
 beforeEach(() => {
@@ -80,7 +83,49 @@ describe("ShoppingList and the household", () => {
     render(<ShoppingList />);
     await screen.findByText("חלב");
     expect(screen.getByPlaceholderText("להוסיף ידנית, למשל עגבניות")).toBeTruthy();
+    // The quantity is out of the way until the row is opened.
+    expect((screen.getByLabelText("עוד") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByText("חלב"));
+    expect(screen.getByRole("button", { name: /חלב/, expanded: true })).toBeTruthy();
     expect((screen.getByLabelText("עוד") as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByLabelText("עוד"));
+    await waitFor(() => expect(updates).toEqual([{ quantity: 2 }]));
+  });
+
+  it("opens one row at a time, and a second tap closes it", async () => {
+    lists = [list("l1", "רשימת קניות", true)];
+    render(<ShoppingList />);
+    await screen.findByText("חלב");
+    const row = screen.getByRole("button", { name: /חלב/ });
+    fireEvent.click(row);
+    expect(row.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(row);
+    expect(row.getAttribute("aria-expanded")).toBe("false");
+    expect((screen.getByLabelText("עוד") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("says when each item reached the list, and whether a scanner or a person added it", async () => {
+    // The fixture's milk was typed in (no barcode); the yogurt was scanned.
+    items.push(item("i3", "l1", "יוגורט", "7290000000001"));
+    try {
+      render(<ShoppingList />);
+      await screen.findByText("יוגורט");
+      expect(screen.getAllByText(/^נוסף /)).toHaveLength(1);
+      expect(screen.getAllByText(/^נסרק /)).toHaveLength(1);
+    } finally {
+      items.pop();
+    }
+  });
+
+  it("ticking an item answers in place, then moves it to what was bought", async () => {
+    render(<ShoppingList />);
+    await screen.findByText("חלב");
+    fireEvent.click(screen.getByLabelText("נקנה: חלב"));
+    // Struck through where it was, and saved at once.
+    expect((screen.getByLabelText("נקנה: חלב") as HTMLInputElement).checked).toBe(true);
+    await waitFor(() => expect(updates).toEqual([{ status: "purchased" }]));
+    // After a moment the row has folded away.
+    await waitFor(() => expect(screen.queryByLabelText("נקנה: חלב")).toBeNull(), { timeout: 2000 });
   });
 
   it("shows a viewer the list without the controls to change it", async () => {
@@ -92,6 +137,8 @@ describe("ShoppingList and the household", () => {
     expect((screen.getByLabelText("עוד") as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByLabelText("פחות") as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByLabelText("נקנה: חלב") as HTMLInputElement).disabled).toBe(true);
+    // A viewer cannot open a row to change it.
+    expect((screen.getByRole("button", { name: /חלב/ }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("says it is loading, not that the list is empty, before the first answer", () => {
@@ -103,6 +150,7 @@ describe("ShoppingList and the household", () => {
   it("lets a removed item come back", async () => {
     render(<ShoppingList />);
     await screen.findByText("חלב");
+    fireEvent.click(screen.getByText("חלב"));
     fireEvent.click(screen.getByLabelText("פחות")); // quantity 1: removes it
     expect(await screen.findByText("הוסר: חלב")).toBeTruthy();
     fireEvent.click(screen.getByText("ביטול"));

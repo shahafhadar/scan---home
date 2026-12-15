@@ -61,14 +61,16 @@ export function SendListButton({ listId }: { listId?: string }) {
   };
 
   return (
-    <div className="mt-3 flex flex-col items-start gap-2">
+    <div className="mt-5 flex flex-col items-start gap-1">
       <button
         type="button"
         onClick={send}
         disabled={state.kind === "sending"}
-        className="inline-flex items-center gap-2 rounded-xl border bg-surface px-4 py-2.5 text-sm font-medium shadow-sm disabled:opacity-60"
+        className="inline-flex items-center gap-2 py-2.5 text-sm font-medium text-accent disabled:opacity-60"
       >
-        <span aria-hidden="true">💬</span>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.5-4.6A8 8 0 1 1 21 12Z" />
+        </svg>
         {state.kind === "sending" ? "שולח…" : "שלחו לי את הרשימה ב־SMS"}
       </button>
       <div role="status" aria-live="polite" className="text-sm">

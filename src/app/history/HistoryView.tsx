@@ -67,27 +67,32 @@ export function HistoryView({
   };
 
   return (
-    <section className="flex flex-col gap-5 md:max-w-lg pb-6">
-      <h1 className="text-xl font-bold">היסטוריה ותובנות</h1>
+    <section className="flex flex-col gap-7 md:max-w-xl pb-6">
+      <h1 className="text-[1.75rem] leading-tight font-bold tracking-tight -mb-3">היסטוריה ותובנות</h1>
 
       <InsightsPanel insights={insights} onUpgraded={() => router.refresh()} />
 
-      <div className="flex flex-col gap-3">
-        <h2 className="font-bold">מה נסרק</h2>
+      <div className="flex flex-col gap-4">
+        <h2 className="text-xl font-bold">מה נסרק</h2>
         {first === null && <p className="text-danger text-sm">טעינת ההיסטוריה נכשלה.</p>}
         {first !== null && scans.length === 0 && (
           <p className="text-muted text-sm">{windowDays ? `לא נסרק כלום ב־${windowDays} הימים האחרונים.` : "עוד לא נסרק כלום."}</p>
         )}
         {groups.map((group) => (
-          <div key={group.day} className="flex flex-col gap-1.5">
-            <h3 className="text-sm text-muted">{dayLabel(group.day)}</h3>
-            <ul className="rounded-2xl bg-surface border shadow-sm divide-y overflow-hidden">
+          <div key={group.day}>
+            <h3 className="text-sm font-semibold text-muted mb-1">{dayLabel(group.day)}</h3>
+            <ul className="divide-y border-y">
               {group.scans.map((scan) => (
-                <li key={scan.scan_id} className="flex items-center gap-3 px-3 py-2 min-h-12">
+                <li key={scan.scan_id} className="flex items-center gap-3 py-2 min-h-14">
                   <div className="flex-1 min-w-0">
-                    <div className={`truncate ${scan.identified ? "" : "text-muted"}`}>
+                    <div className={`break-words ${scan.identified ? "font-medium" : "font-mono text-muted tracking-tight"}`}>
                       {scan.name}
-                      {scan.quantity !== 1 && <span className="text-muted"> ×{scan.quantity}</span>}
+                      {scan.quantity !== 1 && (
+                        <span dir="ltr" className="font-sans font-normal text-muted">
+                          {" "}
+                          ×{scan.quantity}
+                        </span>
+                      )}
                     </div>
                     {(manyLists || scan.device_name) && (
                       <div className="text-xs text-muted truncate">
@@ -95,7 +100,7 @@ export function HistoryView({
                       </div>
                     )}
                   </div>
-                  <span dir="ltr" className="text-xs text-muted tabular-nums">
+                  <span dir="ltr" className="font-mono text-xs text-muted tabular-nums">
                     {timeOf(scan.scanned_at)}
                   </span>
                 </li>
@@ -104,7 +109,7 @@ export function HistoryView({
           </div>
         ))}
         {more && (
-          <button onClick={() => void loadMore()} disabled={loading} className="rounded-xl border py-2.5 font-medium disabled:opacity-60">
+          <button onClick={() => void loadMore()} disabled={loading} className="py-3 font-medium text-accent disabled:opacity-60">
             {loading ? "טוען…" : "עוד"}
           </button>
         )}
@@ -114,8 +119,8 @@ export function HistoryView({
           </p>
         )}
         {windowDays !== null && (
-          <div className="rounded-2xl bg-surface border p-4 shadow-sm flex flex-col gap-1.5 text-sm">
-            <p>
+          <div className="flex flex-col gap-1.5 border-t pt-4 text-sm">
+            <p className="text-muted">
               {first?.older ? `יש עוד ${count(first.older, "סריקה אחת ישנה יותר", "סריקות ישנות יותר")}. ` : ""}
               כאן רואים {windowDays} יום אחורה.
             </p>
@@ -134,9 +139,9 @@ function InsightsPanel({ insights, onUpgraded }: { insights: Insights | null; on
 
   if (!insights.available) {
     return (
-      <div className="rounded-2xl bg-surface border p-4 shadow-sm flex flex-col gap-1.5 text-sm">
-        <h2 className="font-bold text-base">תובנות</h2>
-        <p className="text-muted">ב־Plus: מה נקנה הכי הרבה, כל כמה זמן, ומה כנראה עומד להיגמר.</p>
+      <div className="flex flex-col gap-1.5 rounded-xl border border-accent/30 bg-accent-soft p-4 text-sm">
+        <h2 className="text-xl font-bold">תובנות</h2>
+        <p className="text-muted mb-1">ב־Plus: מה נקנה הכי הרבה, כל כמה זמן, ומה כנראה עומד להיגמר.</p>
         <PlusButton moment="history" onUpgraded={onUpgraded} />
       </div>
     );
@@ -149,12 +154,12 @@ function InsightsPanel({ insights, onUpgraded }: { insights: Insights | null; on
   const busiest = Math.max(1, ...insights.months.map((m) => m.scans));
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-6">
       {insights.running_out.length > 0 && (
         <Card title="כנראה נגמר בקרוב">
           {insights.running_out.map((item) => (
-            <li key={item.barcode} className="flex flex-col py-2">
-              <span className="font-medium truncate">{item.name}</span>
+            <li key={item.barcode} className="flex flex-col py-3">
+              <span className="font-medium break-words">{item.name}</span>
               <span className="text-xs text-muted">
                 בדרך כלל {everyLabel(item.every_days)} · נקנה {agoLabel(item.last_day)}
               </span>
@@ -165,8 +170,8 @@ function InsightsPanel({ insights, onUpgraded }: { insights: Insights | null; on
 
       <Card title="הכי נקנים">
         {insights.top.map((item) => (
-          <li key={item.barcode} className="flex items-center justify-between gap-3 py-2">
-            <span className="truncate">{item.name}</span>
+          <li key={item.barcode} className="flex items-center justify-between gap-3 py-3">
+            <span className="break-words">{item.name}</span>
             <span className="text-xs text-muted shrink-0">
               {item.days === 1 ? "פעם אחת" : `${item.days} פעמים`}
               {item.every_days !== null && ` · ${everyLabel(item.every_days)}`}
@@ -180,7 +185,7 @@ function InsightsPanel({ insights, onUpgraded }: { insights: Insights | null; on
           {insights.months.map((m) => (
             <li key={m.month} className="flex items-center gap-3 py-1.5 text-sm">
               <span className="w-10 shrink-0 text-muted">{monthLabel(m.month)}</span>
-              <span className="flex-1 h-2.5 rounded-full bg-background overflow-hidden" aria-hidden="true">
+              <span className="flex-1 h-2 rounded-full bg-border overflow-hidden" aria-hidden="true">
                 <span className="block h-full rounded-full bg-accent" style={{ width: `${(m.scans / busiest) * 100}%` }} />
               </span>
               <span className="w-8 text-end tabular-nums">{m.scans}</span>
@@ -194,9 +199,9 @@ function InsightsPanel({ insights, onUpgraded }: { insights: Insights | null; on
 
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-2xl bg-surface border p-4 shadow-sm">
-      <h2 className="font-bold mb-1">{title}</h2>
-      <ul className="divide-y">{children}</ul>
+    <div>
+      <h2 className="text-xl font-bold mb-1">{title}</h2>
+      <ul className="divide-y border-y">{children}</ul>
     </div>
   );
 }

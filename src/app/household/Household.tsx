@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { PlusButton } from "@/components/PlusButton";
 import { PlusLink } from "@/components/PlusLink";
 import { useUpgrade } from "@/components/UpgradeSheet";
-import type { HouseholdPlan } from "@/lib/plan";
+import { count, type HouseholdPlan } from "@/lib/plan";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
 type Member = { user_id: string; email: string; role: "owner" | "member" | "viewer" };
@@ -127,8 +127,13 @@ export function Household({
   };
 
   return (
-    <section className="flex flex-col gap-5 md:max-w-lg">
-      <h1 className="text-xl font-bold">בני הבית והרשאות</h1>
+    <section className="flex flex-col gap-6 md:max-w-xl">
+      <header>
+        <h1 className="text-[1.75rem] leading-tight font-bold tracking-tight">בני הבית והרשאות</h1>
+        {loaded && members.length > 0 && (
+          <p className="text-sm text-muted mt-0.5">{count(members.length, "אדם אחד בבית", "אנשים בבית")}</p>
+        )}
+      </header>
 
       {households.length > 1 && (
         <label className="flex flex-col gap-1.5">
@@ -147,13 +152,13 @@ export function Household({
         </label>
       )}
 
-      <div className="rounded-2xl bg-surface border p-4 shadow-sm">
-        <h2 className="font-bold mb-2">חברים</h2>
-        {!loaded && <p className="text-muted text-sm">טוען…</p>}
-        <ul className="flex flex-col gap-2">
+      <div>
+        <h2 className="text-sm font-semibold text-muted mb-1">חברים</h2>
+        {!loaded && <p className="text-muted text-sm py-3">טוען…</p>}
+        <ul className="divide-y border-y">
           {members.map((m) => (
-            <li key={m.user_id} className="flex items-center justify-between gap-2">
-              <span dir="ltr" className="text-sm truncate">
+            <li key={m.user_id} className="flex items-center justify-between gap-3 min-h-14 py-2">
+              <span dir="ltr" className="min-w-0 truncate text-start">
                 {m.email}
                 {m.user_id === myUserId && " (אתם)"}
               </span>
@@ -184,7 +189,7 @@ export function Household({
                   </button>
                 </span>
               ) : (
-                <span className="text-sm text-muted">{roleLabel(m.role)}</span>
+                <span className="shrink-0 text-sm text-muted">{roleLabel(m.role)}</span>
               )}
             </li>
           ))}
@@ -192,10 +197,10 @@ export function Household({
       </div>
 
       {isOwner && (
-        <div className="rounded-2xl bg-surface border p-4 shadow-sm">
-          <h2 className="font-bold mb-2">הזמנת אדם</h2>
+        <div>
+          <h2 className="text-sm font-semibold text-muted mb-1">הזמנת אדם</h2>
           {ownPlan && seatLimit !== null && (
-            <p className="text-sm text-muted mb-2">
+            <p className="text-sm text-muted mb-3">
               {ownPlan.usage.members} מתוך {seatLimit} מקומות בבית תפוסים, כולל הזמנות שעוד לא נוצלו.
               {ownPlan.usage.members >= seatLimit && (
                 <>
@@ -222,14 +227,14 @@ export function Household({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="name@example.com"
-              className="border rounded-xl px-3 py-2 bg-background"
+              className="border rounded-xl px-3 py-3 bg-surface"
             />
             <div className="flex gap-2">
               <select
                 aria-label="התפקיד של המוזמן"
                 value={role}
                 onChange={(e) => setRole(e.target.value as "member" | "viewer")}
-                className="border rounded-xl px-3 py-2 bg-background text-base"
+                className="min-w-0 flex-1 border rounded-xl px-3 py-3 bg-surface text-base"
               >
                 <option value="member">חבר (יכול לסרוק ולשלוט)</option>
                 <option value="viewer">צופה (צפייה בלבד)</option>
@@ -244,9 +249,9 @@ export function Household({
             </div>
           )}
           {invites.length > 0 && (
-            <ul className="mt-3 flex flex-col gap-1 text-sm">
+            <ul className="mt-4 divide-y border-y text-sm">
               {invites.map((i) => (
-                <li key={i.token} className="flex items-center justify-between gap-2">
+                <li key={i.token} className="flex items-center justify-between gap-2 min-h-12 py-1">
                   <span dir="ltr" className="text-muted truncate">
                     {i.email} · {roleLabel(i.role)}
                   </span>
@@ -263,7 +268,7 @@ export function Household({
         </div>
       )}
 
-      <button onClick={leave} className="rounded-xl border py-3 font-medium self-start px-6">
+      <button onClick={leave} className="self-start text-sm text-danger py-2">
         {confirming === "leave" ? "לאשר עזיבה? (אין דרך חזרה בלי הזמנה חדשה)" : "עזיבת משק הבית"}
       </button>
       {problem && (

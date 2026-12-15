@@ -20,37 +20,67 @@ export function Account({ email, phone, recentAuth }: { email: string | null; ph
   };
 
   return (
-    <section className="flex flex-col gap-4 md:max-w-lg">
-      <h1 className="text-xl font-bold">החשבון שלי</h1>
+    <section className="md:max-w-lg">
+      <h1 className="text-[1.75rem] leading-tight font-bold tracking-tight mb-5">החשבון שלי</h1>
 
-      <div className="rounded-2xl bg-surface border p-4 shadow-sm flex flex-col gap-3">
+      <div className="flex flex-col gap-4 border-y py-4">
         <EmailSection current={email} identity={{ email, phone }} />
         {smsEnabled && <PhoneSection initial={phone} identity={{ email, phone }} />}
       </div>
 
-      <Link href="/household" className="rounded-xl border py-3 font-medium text-center">
-        בני הבית והרשאות
-      </Link>
+      <Group title="הבית">
+        <MenuLink href="/household" title="בני הבית והרשאות" hint="מי בבית, ומה כל אחד יכול" />
+        <MenuLink href="/plan" title="המנוי של הבית" hint="מה כלול, וכמה נוצל" />
+        <MenuLink href="/history" title="היסטוריה ותובנות" hint="מה נסרק, ומה כנראה נגמר" />
+      </Group>
 
-      <Link href="/plan" className="rounded-xl border py-3 font-medium text-center">
-        המנוי של הבית
-      </Link>
+      <Group title="החשבון">
+        <li>
+          <ExportButton />
+        </li>
+        <li>
+          <button onClick={() => void signOut("local")} className="row-link">
+            יציאה
+          </button>
+        </li>
+        <li>
+          <button onClick={() => void signOut("global")} className="row-link text-muted">
+            יציאה מכל המכשירים
+          </button>
+        </li>
+      </Group>
 
-      <Link href="/history" className="rounded-xl border py-3 font-medium text-center">
-        היסטוריה ותובנות
-      </Link>
-
-      <ExportButton />
-
-      <button onClick={() => void signOut("local")} className="rounded-xl border py-3 font-medium">
-        יציאה
-      </button>
-      <button onClick={() => void signOut("global")} className="text-sm text-muted py-1">
-        יציאה מכל המכשירים
-      </button>
-
-      <DeleteAccount recentAuth={recentAuth} identity={{ email, phone }} onDeleted={() => void signOut("local")} />
+      <div className="mt-8">
+        <DeleteAccount recentAuth={recentAuth} identity={{ email, phone }} onDeleted={() => void signOut("local")} />
+      </div>
     </section>
+  );
+}
+
+/** A titled group of rows, the way a settings screen groups them. */
+function Group({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="mt-7">
+      <h2 className="text-sm font-semibold text-muted mb-1">{title}</h2>
+      <ul className="divide-y border-y">{children}</ul>
+    </div>
+  );
+}
+
+/** A row that goes somewhere: what it is, one line on what is there, and an arrow. */
+function MenuLink({ href, title, hint }: { href: string; title: string; hint: string }) {
+  return (
+    <li>
+      <Link href={href} className="row-link">
+        <span className="flex-1 min-w-0">
+          <span className="block font-medium">{title}</span>
+          <span className="block text-sm text-muted">{hint}</span>
+        </span>
+        <svg className="shrink-0 text-muted rtl:-scale-x-100" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="m9 6 6 6-6 6" />
+        </svg>
+      </Link>
+    </li>
   );
 }
 
@@ -510,7 +540,7 @@ function ExportButton() {
 
   return (
     <>
-      <button onClick={() => void download()} disabled={busy} className="rounded-xl border py-3 font-medium disabled:opacity-60">
+      <button onClick={() => void download()} disabled={busy} className="row-link disabled:opacity-60">
         {busy ? "מכין…" : "הורדת הנתונים שלי"}
       </button>
       {problem && (
