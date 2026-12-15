@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { claimByCard, type PairResult } from "@/app/devices/PairPanel";
 import { PlusLink } from "@/components/PlusLink";
+import { useUpgrade } from "@/components/UpgradeSheet";
 
 /**
  * Asks before adding, rather than adding on arrival: opening a link should
@@ -11,11 +12,15 @@ import { PlusLink } from "@/components/PlusLink";
 export function Pair({ code }: { code: string }) {
   const [result, setResult] = useState<PairResult | null>(null);
   const [busy, setBusy] = useState(false);
+  const { offer } = useUpgrade();
 
   const add = async () => {
     setBusy(true);
-    setResult(await claimByCard(code));
+    const reply = await claimByCard(code);
+    setResult(reply);
     setBusy(false);
+    // No room for another scanner: offer Plus, and add this one once it is on.
+    if (!reply.ok && reply.reason === "plan_limit") void offer("device", { onUpgraded: () => void add() });
   };
 
   if (result?.ok)

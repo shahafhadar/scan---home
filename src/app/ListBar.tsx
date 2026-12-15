@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { PlusLink } from "@/components/PlusLink";
+import { useUpgrade } from "@/components/UpgradeSheet";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
 export type ListRow = { id: string; name: string; household_id: string; is_active: boolean; archived_at: string | null };
@@ -43,35 +44,55 @@ export function ListBar({
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [problem, setProblem] = useState<{ text: string; plus?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
+  const { offer } = useUpgrade();
 
   const open = lists.filter((l) => !l.archived_at);
   const archived = lists.filter((l) => l.archived_at);
   const current = open.find((l) => l.id === currentId);
 
-  /** Runs one change; on success reads the lists again, on failure says why. */
-  const run = async (call: PromiseLike<{ data: unknown; error: { message?: string } | null }>, fallback: string) => {
+  /**
+   * Runs one change; on success reads the lists again, on failure says why.
+   * A plan with no room for one more list offers Plus, and `again` is what to
+   * do once it is on.
+   */
+  const run = async (
+    call: PromiseLike<{ data: unknown; error: { message?: string } | null }>,
+    fallback: string,
+    again?: () => void,
+  ) => {
     setBusy(true);
     setProblem(null);
     const { data, error } = await call;
     setBusy(false);
     if (error) {
       setProblem(refusal(error.message, fallback));
+      if (error.message === "plan_limit") void offer("list", { onUpgraded: again });
       return null;
     }
     onChanged();
     return data ?? true;
   };
 
-  const create = async (event: React.FormEvent) => {
-    event.preventDefault();
-    const name = newName.trim();
-    if (!name) return;
-    const id = await run(supabase.rpc("create_list", { p_household_id: householdId, p_name: name }), "יצירת הרשימה נכשלה");
+  const createNamed = async (name: string) => {
+    const id = await run(
+      supabase.rpc("create_list", { p_household_id: householdId, p_name: name }),
+      "יצירת הרשימה נכשלה",
+      () => void createNamed(name),
+    );
     if (typeof id === "string") {
       setNewName("");
       onChoose(id);
     }
   };
+
+  const create = (event: React.FormEvent) => {
+    event.preventDefault();
+    const name = newName.trim();
+    if (name) void createNamed(name);
+  };
+
+  const restore = (id: string) =>
+    run(supabase.rpc("restore_list", { p_list_id: id }), "ההחזרה נכשלה", () => void restore(id));
 
   const saveName = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -191,7 +212,7 @@ export function ListBar({
                     <span className="truncate text-muted">{l.name}</span>
                     <button
                       disabled={busy}
-                      onClick={() => void run(supabase.rpc("restore_list", { p_list_id: l.id }), "ההחזרה נכשלה")}
+                      onClick={() => void restore(l.id)}
                       className="text-accent shrink-0"
                     >
                       החזרה

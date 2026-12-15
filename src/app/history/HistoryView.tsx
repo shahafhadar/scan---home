@@ -1,6 +1,7 @@
 "use client";
+import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { PlusLink } from "@/components/PlusLink";
+import { PlusButton } from "@/components/PlusButton";
 import {
   agoLabel,
   byDay,
@@ -12,6 +13,7 @@ import {
   type HistoryScan,
   type Insights,
 } from "@/lib/history";
+import { count } from "@/lib/plan";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
 const DAY_MS = 86_400_000;
@@ -32,6 +34,7 @@ export function HistoryView({
   insights: Insights | null;
 }) {
   const supabase = supabaseBrowser();
+  const router = useRouter();
   const [scans, setScans] = useState<HistoryScan[]>(first?.scans ?? []);
   const [more, setMore] = useState(first?.more ?? false);
   const [loading, setLoading] = useState(false);
@@ -67,7 +70,7 @@ export function HistoryView({
     <section className="flex flex-col gap-5 md:max-w-lg pb-6">
       <h1 className="text-xl font-bold">היסטוריה ותובנות</h1>
 
-      <InsightsPanel insights={insights} />
+      <InsightsPanel insights={insights} onUpgraded={() => router.refresh()} />
 
       <div className="flex flex-col gap-3">
         <h2 className="font-bold">מה נסרק</h2>
@@ -111,16 +114,22 @@ export function HistoryView({
           </p>
         )}
         {windowDays !== null && (
-          <p className="text-sm text-muted">
-            כאן רואים {windowDays} יום אחורה. ב־Plus רואים את כל ההיסטוריה. <PlusLink />
-          </p>
+          <div className="rounded-2xl bg-surface border p-4 shadow-sm flex flex-col gap-1.5 text-sm">
+            <p>
+              {first?.older ? `יש עוד ${count(first.older, "סריקה אחת ישנה יותר", "סריקות ישנות יותר")}. ` : ""}
+              כאן רואים {windowDays} יום אחורה.
+            </p>
+            <PlusButton moment="history" onUpgraded={() => router.refresh()}>
+              ב־Plus רואים את כל ההיסטוריה ←
+            </PlusButton>
+          </div>
         )}
       </div>
     </section>
   );
 }
 
-function InsightsPanel({ insights }: { insights: Insights | null }) {
+function InsightsPanel({ insights, onUpgraded }: { insights: Insights | null; onUpgraded: () => void }) {
   if (!insights) return null;
 
   if (!insights.available) {
@@ -128,7 +137,7 @@ function InsightsPanel({ insights }: { insights: Insights | null }) {
       <div className="rounded-2xl bg-surface border p-4 shadow-sm flex flex-col gap-1.5 text-sm">
         <h2 className="font-bold text-base">תובנות</h2>
         <p className="text-muted">ב־Plus: מה נקנה הכי הרבה, כל כמה זמן, ומה כנראה עומד להיגמר.</p>
-        <PlusLink />
+        <PlusButton moment="history" onUpgraded={onUpgraded} />
       </div>
     );
   }

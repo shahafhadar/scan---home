@@ -2,6 +2,10 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 let role: string;
+const { offer } = vi.hoisted(() => ({
+  offer: vi.fn<(moment: string, options?: { onUpgraded?: () => void; force?: boolean }) => Promise<boolean>>(async () => true),
+}));
+vi.mock("@/components/UpgradeSheet", () => ({ useUpgrade: () => ({ offer }) }));
 const listQueries: Record<string, unknown>[] = [];
 const itemQueries: Record<string, unknown>[] = [];
 const item = (id: string, list_id: string, name: string) => ({ id, list_id, barcode: null, name, quantity: 1, unit: null, status: "pending", identified: true, note: null, created_at: "2026-12-10T09:00:00Z", updated_at: "2026-12-10T10:00:00Z" });
@@ -40,6 +44,7 @@ vi.mock("@/lib/supabase/client", () => ({
     rpc: async (name: string, args?: Record<string, unknown>) => {
       if (name === "my_current_household") return { data: "h-current", error: null };
       if (name === "my_role_in") return { data: role, error: null };
+      if (name === "my_plan") return { data: null, error: null };
       rpc(name, args);
       return { data: rpcError ? null : "l-new", error: rpcError };
     },
@@ -57,6 +62,7 @@ beforeEach(() => {
   updates.length = 0;
   lists = [list("l1", "רשימת קניות", true)];
   rpc.mockReset();
+  offer.mockClear();
   rpcError = null;
   window.localStorage.clear();
 });
@@ -155,6 +161,48 @@ describe("several lists", () => {
     fireEvent.click(screen.getByRole("button", { name: "יצירה" }));
     expect((await screen.findByRole("alert")).textContent).toContain("אין מקום לעוד רשימה");
     expect(screen.getByRole("link", { name: /Plus/ }).getAttribute("href")).toBe("/plan");
+  });
+
+  it("offers Plus when the plan has no room, and makes the list once it is on", async () => {
+    rpcError = { message: "plan_limit" };
+    render(<ShoppingList />);
+    await screen.findByText("חלב");
+    fireEvent.click(screen.getByRole("button", { name: "+ רשימה נוספת" }));
+    fireEvent.change(screen.getByLabelText("רשימה חדשה"), { target: { value: "לשבת" } });
+    fireEvent.click(screen.getByRole("button", { name: "יצירה" }));
+    await waitFor(() => expect(offer).toHaveBeenCalledWith("list", { onUpgraded: expect.any(Function) }));
+
+    // Plus started: the list that was refused is made, with the name that was typed.
+    rpcError = null;
+    rpc.mockClear();
+    offer.mock.calls[0]![1]!.onUpgraded!();
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith("create_list", { p_household_id: "h-current", p_name: "לשבת" }));
+  });
+
+  it("offers Plus when bringing a list back finds no room, and brings it back once it is on", async () => {
+    lists = [list("l1", "רשימת קניות", true), list("l2", "פארם", false, "2026-12-01T00:00:00Z")];
+    rpcError = { message: "plan_limit" };
+    render(<ShoppingList />);
+    await screen.findByText("חלב");
+    fireEvent.click(screen.getByRole("button", { name: "+ רשימה נוספת" }));
+    fireEvent.click(screen.getByRole("button", { name: "החזרה" }));
+    await waitFor(() => expect(offer).toHaveBeenCalledWith("list", { onUpgraded: expect.any(Function) }));
+
+    rpcError = null;
+    rpc.mockClear();
+    offer.mock.calls[0]![1]!.onUpgraded!();
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith("restore_list", { p_list_id: "l2" }));
+  });
+
+  it("a refusal that is not about the plan is not an offer", async () => {
+    rpcError = { message: "boom" };
+    render(<ShoppingList />);
+    await screen.findByText("חלב");
+    fireEvent.click(screen.getByRole("button", { name: "+ רשימה נוספת" }));
+    fireEvent.change(screen.getByLabelText("רשימה חדשה"), { target: { value: "לשבת" } });
+    fireEvent.click(screen.getByRole("button", { name: "יצירה" }));
+    await screen.findByRole("alert");
+    expect(offer).not.toHaveBeenCalled();
   });
 
   it("archives only on the second tap, and never offers to archive the only list", async () => {

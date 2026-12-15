@@ -77,3 +77,24 @@ input[type="checkbox"] {
 input[type="checkbox"] {
   accent-color: var(--accent);
 }
+
+/* An offer slides up from the bottom and fades in; nothing moves for people who ask for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .sheet-backdrop {
+    animation: sheet-fade 160ms ease-out;
+  }
+  .sheet-panel {
+    animation: sheet-rise 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+@keyframes sheet-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sheet-rise {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}

@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { PlusLink } from "@/components/PlusLink";
+import { useUpgrade } from "@/components/UpgradeSheet";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
 /** `reason: "plan_limit"` is the household's plan having no room for another scanner. */
@@ -30,9 +31,9 @@ export function PairPanel({ onPaired }: { onPaired?: (result: PairResult) => voi
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [planFull, setPlanFull] = useState(false);
+  const { offer } = useUpgrade();
 
-  const submit = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const add = async () => {
     if (busy || code.trim() === "") return;
     setBusy(true);
     setProblem(null);
@@ -42,10 +43,17 @@ export function PairPanel({ onPaired }: { onPaired?: (result: PairResult) => voi
     if (!result.ok) {
       setProblem(result.error ?? "ההוספה נכשלה. נסו שוב.");
       setPlanFull(result.reason === "plan_limit");
+      // No room for another scanner: offer Plus, and add this one once it is on.
+      if (result.reason === "plan_limit") void offer("device", { onUpgraded: () => void add() });
       return;
     }
     setCode("");
     onPaired?.(result);
+  };
+
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault();
+    void add();
   };
 
   return (

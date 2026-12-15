@@ -17,6 +17,8 @@ export type HistoryScan = {
 export type HistoryPage = {
   /** Where the plan's window starts; null when the plan sees everything. */
   since: string | null;
+  /** Scans older than the window, said on the first page only; null otherwise. */
+  older: number | null;
   more: boolean;
   scans: HistoryScan[];
 };

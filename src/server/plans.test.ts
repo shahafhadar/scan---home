@@ -75,6 +75,10 @@ describe.skipIf(!TEST_DATABASE_URL)("plans", () => {
         household_id: user.householdId,
         tier: "free",
         ends_at: null,
+        // The person who made the household owns it, and can try Plus once.
+        role: "owner",
+        can_upgrade: true,
+        trial: { available: true, active: false, days: 14 },
         limits: FREE,
         plus: PLUS,
         usage: { sms_per_month: 0, devices: 0, lists: 1, members: 1 },
