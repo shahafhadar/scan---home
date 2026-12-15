@@ -47,19 +47,8 @@ working on `develop` — they switch the new protections on and prepare release.
   decide a retention window and add a scheduled delete (pg_cron or a routine).
 
 ## Production release (branch `main`, project `scan-home-prod`) — only with explicit go-ahead
-Apply the four new migrations to `scan-home-prod`, in order, then set the
-Production env and Auth config. This extends the handoff's release checklist (O3).
-- [ ] Apply migrations: `20261122000001_otp_abuse`, `..._000002_account_status`,
-  `..._000003_account_deletion`, `..._000004_security_events`
-  (plus the pre-existing `20261118000001_sms_sends`, which is not yet in prod).
-- [ ] Production env vars: `SMS019_USERNAME`, `SMS019_TOKEN`, `SMS019_SOURCE`,
-  `SEND_SMS_HOOK_SECRET` (a fresh secret from the prod Send-SMS hook),
-  `OTP_PEPPER`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY`; set `NEXT_PUBLIC_SMS_LOGIN=true` last.
-- [ ] `scan-home-prod` Auth: Site URL `https://scan-home.vercel.app`, redirect
-  `https://scan-home.vercel.app/auth/callback`, custom SMTP, Phone provider,
-  Send-SMS hook → `https://scan-home.vercel.app/api/auth/send-sms`, CAPTCHA on.
-- [ ] 019: confirm service messages go out at night and on Shabbat, and set a
-  low-balance alert (handoff O13).
+The first launch, every migration, the production variables and Auth settings
+included, is one written process: [`processes/launch.md`](processes/launch.md).
 
 ## Verify after switching on
 - [ ] `GET /api/health` → ok; sign in by e-mail and by phone on the preview.

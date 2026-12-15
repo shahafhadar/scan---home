@@ -49,6 +49,8 @@
 
 ## שחרור ל-production
 
+**ההשקה הראשונה** היא תהליך משלה: [`launch.md`](launch.md). מכאן והלאה:
+
 - PR מ-`develop` ל-`main`, **רק בהחלטה מפורשת של הבעלים.**
 - לפני: המיגרציות מוחלות על production, ומשתני הסביבה של Production מוגדרים
   (ראו [`environments.md`](environments.md)).

@@ -17,6 +17,7 @@
   | מיגרציה | [`database-migrations.md`](docs/processes/database-migrations.md) |
   | שחרור קושחה | [`firmware-release.md`](docs/processes/firmware-release.md) |
   | secure boot והצפנה | [`secure-boot.md`](docs/processes/secure-boot.md) |
+  | השקה ל-production | [`launch.md`](docs/processes/launch.md) |
   | כרטיס לסורק | [`device-card.md`](docs/processes/device-card.md) |
   | עבודה עם הלוח | [`board-bench.md`](docs/processes/board-bench.md) |
   | סביבות וסודות | [`environments.md`](docs/processes/environments.md) |

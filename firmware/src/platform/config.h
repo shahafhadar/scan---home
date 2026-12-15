@@ -19,9 +19,11 @@
 #endif
 
 #ifndef SCANCART_HOST
-// Production default. Must be HTTPS with a certificate from a public CA: the
-// root in certs.h is what the device checks, so a self-signed server fails.
-#define SCANCART_HOST "https://api.scancart.example"
+// Production. Must be HTTPS with a certificate that chains to a root in
+// certs.h, so a self-signed server fails; Vercel's chains to GTS Root R1.
+// Chosen for good: a device made with this host stays on it until it is
+// flashed by cable (docs/processes/launch.md).
+#define SCANCART_HOST "https://scan-home.vercel.app"
 #endif
 
 #define FIRMWARE_VERSION "1.5.0"

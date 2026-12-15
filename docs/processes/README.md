@@ -12,6 +12,8 @@
 | [כרטיס לסורק](device-card.md) | סורק חדש, כרטיס שאבד, מכשיר שאיבד מפתח |
 | [עבודה עם הלוח](board-bench.md) | צריבה בכבל, הקלטת לוג, מדידה, לוח שלא מגיב |
 | [סביבות וסודות](environments.md) | משתנה סביבה חדש או הגדרה ב-Vercel או ב-Supabase |
+| [secure boot והצפנה](secure-boot.md) | לוח שעובר ל-secure boot ולהצפנת flash |
+| [השקה ל-production](launch.md) | ההשקה הראשונה: Supabase prod, משתני Production, `main` |
 | [טיפול בחשבונות](account-support.md) | השעיה, החזרה, ניתוק מכל המכשירים, משתמש שאיבד גישה |
 | [מנוי Plus](plans.md) | הענקה, הארכה או סיום של Plus, ושינוי במגבלות |
 | [סקירת מערכת](system-review.md) | סקירה תקופתית של ארכיטקטורה, אבטחה ומוצר |

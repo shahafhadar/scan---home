@@ -34,6 +34,8 @@ protection (נבדק ב-2026-12-09). מי שיש לו הרשאת כתיבה *י�
   שחזור: `git clone scan-home-YYYY-MM-DD.bundle scan-home`
 - **Deploys:** Vercel שומר כל deploy. אם משהו נשבר ב-Production, נכנסים ל-Deployments,
   בוחרים deploy קודם ולוחצים **Instant Rollback**.
+- **בסיס הנתונים של production:** גיבוי יומי של Supabase Pro, שבעה ימים אחורה. שחזור
+  ומה אובד בו: [`launch.md`](processes/launch.md#כשמשהו-משתבש).
 - **משתני סביבה:** נשמרים ב-Vercel בלבד, לא בקוד. רשימת השמות ב-`.env.example`.
 
 ## משתני סביבה
