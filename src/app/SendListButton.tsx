@@ -24,7 +24,8 @@ const problems: Record<string, string> = {
 const fallback = "ההודעה לא נשלחה. נסו שוב בעוד רגע.";
 
 /** Texts the open shopping list to the signed-in person's own phone, to take to the shop. */
-export function SendListButton() {
+/** Texts the list on screen (`listId`), or the household's main list. */
+export function SendListButton({ listId }: { listId?: string }) {
   const [state, setState] = useState<State>({ kind: "idle" });
 
   // The "sent" note goes away on its own.
@@ -39,7 +40,11 @@ export function SendListButton() {
   const send = async () => {
     setState({ kind: "sending" });
     try {
-      const response = await fetch("/api/list/sms", { method: "POST" });
+      const response = await fetch("/api/list/sms", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(listId ? { list_id: listId } : {}),
+      });
       const body = (await response.json().catch(() => ({}))) as { to?: string; error?: string } & Allowance;
       const allowance = { used: body.used, limit: body.limit };
       setState(

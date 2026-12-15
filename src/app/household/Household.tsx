@@ -33,8 +33,9 @@ export function Household({
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<"member" | "viewer">("member");
   const [link, setLink] = useState<string | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  const [planFull, setPlanFull] = useState(false);
+  // What went wrong, and whether Plus is the way out (only for a full household).
+  const [problem, setProblem] = useState<{ text: string; plus: boolean } | null>(null);
+  const say = (text: string, plus = false) => setProblem({ text, plus });
   const [loaded, setLoaded] = useState(false);
   // Removing someone, or leaving, takes a second tap: no undo for either.
   const [confirming, setConfirming] = useState<string | null>(null);
@@ -64,7 +65,6 @@ export function Household({
   const invite = async (event: React.FormEvent) => {
     event.preventDefault();
     setProblem(null);
-    setPlanFull(false);
     setLink(null);
     const { data, error } = await supabase.rpc("create_household_invite", {
       p_household_id: householdId,
@@ -72,16 +72,16 @@ export function Household({
       p_role: role,
     });
     if (error?.message === "plan_limit") {
-      setProblem(
+      say(
         seatLimit === null
           ? "אין מקום להזמנה נוספת."
           : `במנוי של הבית יש מקום ל־${seatLimit} אנשים, כולל הזמנות שעוד לא נוצלו. אפשר לבטל הזמנה פתוחה כדי לפנות מקום.`,
+        true,
       );
-      setPlanFull(true);
       return;
     }
     if (error || !data) {
-      setProblem("ההזמנה נכשלה");
+      say("ההזמנה נכשלה");
       return;
     }
     setLink(`${window.location.origin}/join/${data}`);
@@ -92,7 +92,7 @@ export function Household({
 
   const act = async (fn: PromiseLike<{ error: unknown }>, fail: string) => {
     const { error } = await fn;
-    if (error) setProblem(fail);
+    if (error) say(fail);
     void load();
   };
 
@@ -104,7 +104,7 @@ export function Household({
     setConfirming(null);
     const { error } = await supabase.rpc("leave_household", { p_household_id: householdId });
     if (error) {
-      setProblem("לא ניתן לעזוב (ייתכן שאתם הבעלים היחידים).");
+      say("לא ניתן לעזוב (ייתכן שאתם הבעלים היחידים).");
       return;
     }
     router.replace("/");
@@ -116,7 +116,7 @@ export function Household({
   const choose = async (id: string) => {
     const { error } = await supabase.rpc("set_current_household", { p_household_id: id });
     if (error) {
-      setProblem("ההחלפה נכשלה");
+      say("ההחלפה נכשלה");
       return;
     }
     router.refresh();
@@ -250,7 +250,7 @@ export function Household({
       </button>
       {problem && (
         <p className="text-danger text-sm">
-          {problem} {planFull && <PlusLink />}
+          {problem.text} {problem.plus && <PlusLink />}
         </p>
       )}
     </section>

@@ -29,6 +29,10 @@ describe("formatListSms", () => {
     expect(formatListSms([item({ quantity: 2 }), item({ name: "לחם" })])).toBe("רשימת הקניות (2):\n• חלב ×2\n• לחם");
   });
 
+  it("names a list other than the main one", () => {
+    expect(formatListSms([item()], "פארם")).toBe("פארם (1):\n• חלב");
+  });
+
   it("stops before it gets long and says how many are left", () => {
     const many = Array.from({ length: 60 }, (_, i) => item({ name: `מוצר מספר ${i + 1}` }));
     const text = formatListSms(many)!;

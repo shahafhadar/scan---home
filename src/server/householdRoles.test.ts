@@ -220,8 +220,21 @@ describe.skipIf(!TEST_DATABASE_URL)("households and roles", () => {
       const device = new FakeDevice();
       await pairWithCard(device, owner.id);
       const id = (await db().query(`SELECT id FROM public.devices WHERE serial = $1`, [device.serial])).rows[0].id;
-      expect(await tryWrite(owner, `UPDATE public.devices SET target_list_id = $2 WHERE id = $1`, [id, victim.listId])).toBe("23514");
-      expect(await tryWrite(owner, `UPDATE public.devices SET target_list_id = $2 WHERE id = $1`, [id, owner.listId])).toBe(1);
+      // The scanner's list is set only through set_device_list (20261214000002_multiple_lists).
+      const setList = async (list: string) => {
+        try {
+          await commitAsUser(owner.id, (q) => q(`SELECT public.set_device_list($1, $2)`, [id, list]));
+          return "ok";
+        } catch (error) {
+          return (error as { code?: string }).code;
+        }
+      };
+      expect(await setList(victim.listId)).toBe("22023");
+      expect(await setList(owner.listId)).toBe("ok");
+      // And the database refuses it even past that function.
+      await expect(
+        db().query(`UPDATE public.devices SET target_list_id = $2 WHERE id = $1`, [id, victim.listId]),
+      ).rejects.toMatchObject({ code: "23514" });
     });
 
     it("nor a product name", async () => {
@@ -254,7 +267,9 @@ describe.skipIf(!TEST_DATABASE_URL)("households and roles", () => {
       expect(await tryWrite(user, `UPDATE public.lists SET household_id = $2 WHERE id = $1`, [user.listId, other.householdId])).toBe(
         "42501",
       );
-      expect(await tryWrite(user, `UPDATE public.lists SET name = 'קניות' WHERE id = $1`, [user.listId])).toBe(1);
+      // Renaming goes through rename_list (20261214000002_multiple_lists).
+      await commitAsUser(user.id, (q) => q(`SELECT public.rename_list($1, 'קניות')`, [user.listId]));
+      expect((await db().query(`SELECT name FROM public.lists WHERE id = $1`, [user.listId])).rows[0].name).toBe("קניות");
     });
 
     it("helpers that reveal household details need a signed-in person", async () => {
