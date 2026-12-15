@@ -1,0 +1,24 @@
+# The secure-boot boards' partition table (firmware/secure). Two differences
+# from partitions.csv:
+#
+# The table is at 0x10000, not 0x8000 (CONFIG_PARTITION_TABLE_OFFSET in
+# platformio.ini). The bootloader sits below it, and one with secure boot and
+# flash encryption in it is 36 KB -- 40 KB once signed, past 0x8000. So
+# everything below the first app slot moves up, and the filesystem gives up
+# 64 KB for it. An image knows partitions only by the table, so the same
+# application runs on either layout.
+#
+# The core dump is encrypted. With flash encryption on, the app slots, the
+# bootloader and this table are encrypted by the chip. A core dump is a copy
+# of RAM at the moment of a crash -- the device's key and the WiFi password
+# among it -- and is written in plain text unless its partition says
+# otherwise. NVS is encrypted on its own terms (an HMAC key in eFuse;
+# docs/processes/secure-boot.md), and the filesystem holds only queued
+# barcodes.
+# name,     type, subtype,  offset,   size,     flags
+nvs,        data, nvs,      0x11000,  0x5000,
+otadata,    data, ota,      0x16000,  0x2000,
+app0,       app,  ota_0,    0x20000,  0x400000,
+app1,       app,  ota_1,    0x420000, 0x400000,
+littlefs,   data, spiffs,   0x820000, 0x7D0000,
+coredump,   data, coredump, 0xFF0000, 0x10000,  encrypted
