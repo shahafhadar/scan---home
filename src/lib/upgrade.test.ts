@@ -25,17 +25,20 @@ afterEach(() => vi.restoreAllMocks());
 describe("what each moment says", () => {
   it("takes its numbers from the plan, not from the screen", () => {
     expect(MOMENTS.sms.title(plan)).toBe("נגמרו 3 השליחות של החודש");
-    expect(MOMENTS.sms.lead(PLUS)).toBe("ב־Plus יש 30 שליחות בחודש, לכל הבית.");
-    expect(MOMENTS.device.lead(PLUS)).toContain("עד 5 סורקים");
-    expect(MOMENTS.list.lead(PLUS)).toContain("עד 10 רשימות");
-    expect(MOMENTS.member.lead(PLUS)).toBe("ב־Plus אין הגבלה על מספר האנשים בבית.");
-    expect(MOMENTS.history.lead(PLUS)).toContain("כל ההיסטוריה");
     // A changed number in plan_limits changes the words.
-    expect(MOMENTS.sms.lead({ ...PLUS, sms_per_month: 40 })).toContain("40 שליחות");
+    expect(MOMENTS.sms.title({ ...plan, limits: { ...FREE, sms_per_month: 5 } })).toBe("נגמרו 5 השליחות של החודש");
     expect(MOMENTS.sms.title({ ...plan, limits: { ...FREE, sms_per_month: 1 } })).toBe("נגמרה השליחה של החודש");
+    expect(MOMENTS.sms.title({ ...plan, limits: { ...FREE, sms_per_month: null } })).toBe("נגמרו השליחות");
   });
 
-  it("each moment is about one limit, so the offer does not list it twice", () => {
+  it("the line under the title names no number: the list under it has them", () => {
+    for (const moment of Object.keys(MOMENTS) as Moment[]) {
+      expect(MOMENTS[moment].pitch).not.toMatch(/\d/);
+      expect(MOMENTS[moment].pitch.length).toBeGreaterThan(10);
+    }
+  });
+
+  it("each moment is about one limit, so the offer can lead with it and not repeat it", () => {
     const keys = (Object.keys(MOMENTS) as Moment[]).map((m) => MOMENTS[m].key);
     expect(new Set(keys).size).toBe(keys.length);
   });

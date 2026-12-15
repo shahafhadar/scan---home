@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { shortDate, type HouseholdPlan } from "@/lib/plan";
@@ -77,14 +77,79 @@ describe("the offer of Plus", () => {
     expect(await hitTheLimit()).toBe("true");
     const dialog = screen.getByRole("dialog", { name: "רוצים סורק נוסף?" });
     expect(dialog.getAttribute("aria-modal")).toBe("true");
-    expect(screen.getByText("ב־Plus אפשר עד 5 סורקים בבית.")).toBeTruthy();
-    // The other benefits, without the one it just said.
-    expect(screen.getByText(/30 שליחות של הרשימה ב־SMS בחודש/)).toBeTruthy();
-    expect(screen.queryByText("עד 5 סורקים בבית")).toBeNull();
+    expect(screen.getByText("סורק במטבח, סורק במזווה, ועוד אחד בכניסה.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "נסו Plus ל־14 יום בחינם" })).toBeTruthy();
-    expect(screen.getByText(/בלי כרטיס אשראי/)).toBeTruthy();
+    expect(screen.getByText("בלי כרטיס אשראי")).toBeTruthy();
+    expect(screen.getByText("נגמר לבד, בלי חיוב")).toBeTruthy();
     expect(logged("shown")).toHaveLength(1);
     expect(rpc).toHaveBeenCalledWith("log_upgrade_prompt", { p_moment: "device", p_action: "shown" });
+  });
+
+  describe("what Plus gives, with a tick for each", () => {
+    it("lists every benefit, and leads with the one that was asked for, marked", async () => {
+      renderBlocked({ moment: "device" });
+      await hitTheLimit();
+      const perks = screen.getAllByRole("listitem").slice(0, 6);
+      expect(perks.map((li) => li.textContent?.replace("מה שחיפשתם", ""))).toEqual([
+        "עד 5 סורקים בבית",
+        "30 שליחות של הרשימה ב־SMS בחודש",
+        "עד 10 רשימות, וכל סורק ממלא רשימה אחרת",
+        "בלי הגבלה על מספר האנשים בבית",
+        "כל היסטוריית הסריקות, ותובנות: מה נקנה הכי הרבה ומה כנראה עומד להיגמר",
+        "כל מי שבבית נהנה, ולא רק מי שהפעיל",
+      ]);
+      expect(within(perks[0]!).getByText("מה שחיפשתם")).toBeTruthy();
+      expect(screen.getAllByText("מה שחיפשתם")).toHaveLength(1);
+    });
+
+    it("each moment leads with its own limit", async () => {
+      for (const [moment, first] of [
+        ["sms", "30 שליחות של הרשימה ב־SMS בחודש"],
+        ["list", "עד 10 רשימות, וכל סורק ממלא רשימה אחרת"],
+        ["member", "בלי הגבלה על מספר האנשים בבית"],
+        ["history", "כל היסטוריית הסריקות"],
+      ] as const) {
+        window.localStorage.clear();
+        renderBlocked({ moment });
+        await hitTheLimit();
+        expect(screen.getAllByRole("listitem")[0]!.textContent).toContain(first);
+        cleanup();
+      }
+    });
+
+    it("the numbers are the plan's, so a change in plan_limits changes the list", async () => {
+      plan = freePlan({ plus: { ...PLUS, devices: 8, sms_per_month: 60 } });
+      renderBlocked({ moment: "device" });
+      await hitTheLimit();
+      expect(screen.getByText("עד 8 סורקים בבית")).toBeTruthy();
+      expect(screen.getByText("60 שליחות של הרשימה ב־SMS בחודש")).toBeTruthy();
+    });
+
+    it("every tick is decoration: the words carry the meaning", async () => {
+      renderBlocked();
+      await hitTheLimit();
+      const ticks = screen.getByRole("dialog").querySelectorAll("svg.perk-tick");
+      expect(ticks.length).toBeGreaterThanOrEqual(8);
+      expect([...ticks].every((svg) => svg.getAttribute("aria-hidden") === "true")).toBe(true);
+    });
+
+    it("a member sees the same list, and no promise about the owner's trial", async () => {
+      plan = freePlan({ role: "member", can_upgrade: false });
+      renderBlocked({ moment: "list" });
+      await hitTheLimit();
+      expect(screen.getByText("עד 10 רשימות, וכל סורק ממלא רשימה אחרת")).toBeTruthy();
+      expect(screen.queryByText("בלי כרטיס אשראי")).toBeNull();
+    });
+  });
+
+  it("opens in the middle of the screen, on a phone too, not docked to the bottom", async () => {
+    renderBlocked();
+    await hitTheLimit();
+    const backdrop = screen.getByRole("dialog").parentElement!;
+    expect(backdrop.className).toContain("items-center");
+    expect(backdrop.className).not.toContain("items-end");
+    expect(screen.getByRole("dialog").className).not.toContain("rounded-t-");
+    expect(screen.getByRole("dialog").className).toContain("max-h-");
   });
 
   it("starts the trial in one tap, says so, and does what the person was trying to do", async () => {
