@@ -140,7 +140,7 @@ export function PhoneLogin({ next = "/" }: { next?: string }) {
           value={code}
           onChange={(event) => onCode(event.target.value)}
           placeholder="••••••"
-          className="border rounded-xl px-3 py-3 bg-background text-center text-3xl tracking-[0.4em] font-mono focus:outline-2 focus:outline-accent"
+          className="border rounded-xl px-3 py-3 bg-surface text-center text-3xl tracking-[0.4em] font-mono focus:outline-2 focus:outline-accent"
         />
         <button
           disabled={busy || code.length < CODE_LENGTH}
@@ -193,7 +193,7 @@ export function PhoneLogin({ next = "/" }: { next?: string }) {
             if (problem === "number") setProblem(null);
           }}
           placeholder="050-123-4567"
-          className="border rounded-xl px-3 py-3 bg-background text-lg focus:outline-2 focus:outline-accent"
+          className="border rounded-xl px-3 py-3 bg-surface text-lg focus:outline-2 focus:outline-accent"
         />
       </label>
       <Turnstile onToken={setCaptcha} resetKey={captchaReset} />
@@ -203,7 +203,7 @@ export function PhoneLogin({ next = "/" }: { next?: string }) {
       {problem === "number" && <p className="text-danger text-sm">המספר לא נראה תקין. נייד ישראלי, למשל 050-123-4567.</p>}
       {problem === "captcha" && <p className="text-danger text-sm">השלימו את בדיקת האבטחה ולחצו שוב.</p>}
       {problem === "unavailable" && (
-        <p className="rounded-xl bg-background border p-3 text-sm">כניסה עם טלפון עוד לא פעילה במערכת הזאת. אפשר להיכנס עם מייל, בקישור שמתחת.</p>
+        <p className="rounded-xl bg-surface border p-3 text-sm">כניסה עם טלפון עוד לא פעילה במערכת הזאת. אפשר להיכנס עם מייל, בקישור שמתחת.</p>
       )}
       {problem === "send" && <p className="text-danger text-sm">השליחה נכשלה. נסו שוב בעוד רגע.</p>}
       {problem === "limited" && <p className="text-danger text-sm">נשלחו יותר מדי הודעות. נסו שוב בעוד כמה דקות.</p>}

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { claimByCard, type PairResult } from "@/app/devices/PairPanel";
 import { PlusLink } from "@/components/PlusLink";
+import { TickMark } from "@/components/TickMark";
 import { useUpgrade } from "@/components/UpgradeSheet";
 
 /**
@@ -25,8 +26,9 @@ export function Pair({ code }: { code: string }) {
 
   if (result?.ok)
     return (
-      <div className="flex flex-col items-center gap-4">
-        <h1 className="text-xl font-bold">הסורק נוסף ✓</h1>
+      <div className="flex flex-col items-center gap-3 text-center">
+        <TickMark />
+        <h1 className="text-[1.75rem] leading-tight font-bold tracking-tight mt-2">הסורק נוסף ✓</h1>
         <p className="text-muted">
           {result.already
             ? "הסורק כבר היה משויך לבית שלכם."
@@ -44,10 +46,10 @@ export function Pair({ code }: { code: string }) {
     );
 
   return (
-    <div className="flex flex-col items-center gap-4">
-      <h1 className="text-xl font-bold">הוספת סורק</h1>
+    <div className="flex flex-col items-center gap-3 text-center">
+      <h1 className="text-[1.75rem] leading-tight font-bold tracking-tight">הוספת סורק</h1>
       <p className="text-muted">להוסיף לבית שלכם את הסורק עם הקוד</p>
-      <p dir="ltr" className="font-mono text-lg tracking-wider">
+      <p dir="ltr" className="font-mono text-xl tracking-wider rounded-lg border px-4 py-2">
         {code}
       </p>
       <button

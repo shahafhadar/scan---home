@@ -68,15 +68,19 @@ export function CommandButton({
   };
 
   return (
-    <div className="flex flex-col gap-1">
+    <div>
       <button
         onClick={run}
         disabled={busy}
-        className={`rounded-lg border px-3 py-2 text-sm text-start disabled:opacity-60 ${danger ? "border-danger text-danger" : ""}`}
+        className={`row-link disabled:opacity-60 ${danger ? "text-danger" : ""}`}
       >
         {label}
       </button>
-      {status && <span className="text-xs text-muted">{status}</span>}
+      {status && (
+        <span role="status" className="block pb-2.5 text-xs text-muted">
+          {status}
+        </span>
+      )}
     </div>
   );
 }

@@ -99,6 +99,21 @@ describe("DeviceDetail", () => {
     await waitFor(() => expect(updateMock).toHaveBeenCalledWith({ name: "סלון" }));
   });
 
+  it("says at the top whether the scanner is connected, and links back to the scanners", async () => {
+    render(<DeviceDetail deviceId="d1" />);
+    await screen.findByText("מטבח");
+    // The header line, not the "סורק" row below it, which says the same of the dongle.
+    expect(screen.getByText("מחובר", { selector: "p" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: /הסורקים/ }).getAttribute("href")).toBe("/devices");
+  });
+
+  it("says it is not connected when the scanner has not been seen for a while", async () => {
+    device = { ...device, last_seen_at: new Date(Date.now() - 3 * 3_600_000).toISOString() };
+    render(<DeviceDetail deviceId="d1" />);
+    await screen.findByText("מטבח");
+    expect(screen.getByText("לא מחובר", { selector: "p" })).toBeTruthy();
+  });
+
   it("offers factory reset and release only to an owner", async () => {
     render(<DeviceDetail deviceId="d1" />);
     await screen.findByText("מטבח");
