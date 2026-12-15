@@ -23,13 +23,13 @@ describe("PlanView", () => {
     render(<PlanView plan={plan()} />);
     expect(screen.getByText("חינמי")).toBeTruthy();
     expect(screen.getByText("1 מתוך 3")).toBeTruthy(); // texts
-    expect(screen.getByText("1 מתוך 1")).toBeTruthy(); // scanners: full
+    expect(screen.getAllByText("1 מתוך 1")).toHaveLength(2); // scanners and lists: full
     expect(screen.getByText("2 מתוך 3")).toBeTruthy(); // people
   });
 
   it("marks a limit that is reached", () => {
     render(<PlanView plan={plan()} />);
-    expect(screen.getByText("1 מתוך 1").className).toContain("text-danger");
+    for (const full of screen.getAllByText("1 מתוך 1")) expect(full.className).toContain("text-danger");
     expect(screen.getByText("2 מתוך 3").className).not.toContain("text-danger");
   });
 
@@ -39,6 +39,8 @@ describe("PlanView", () => {
     expect(screen.getByText("30 שליחות של הרשימה ב־SMS בחודש")).toBeTruthy();
     expect(screen.getByText("עד 5 סורקים בבית")).toBeTruthy();
     expect(screen.getByText("בלי הגבלה על מספר האנשים בבית")).toBeTruthy();
+    expect(screen.getByText("עד 10 רשימות, וכל סורק ממלא רשימה אחרת")).toBeTruthy();
+    expect(screen.getByText(/כל היסטוריית הסריקות, ותובנות/)).toBeTruthy();
     expect(screen.getByText(/עדיין אי אפשר לקנות/)).toBeTruthy();
   });
 

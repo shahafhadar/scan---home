@@ -8,7 +8,13 @@ const benefits = (limits: Limits): string[] => [
     ? "שליחת הרשימה ב־SMS בלי הגבלה"
     : `${count(limits.sms_per_month, "שליחה אחת", "שליחות")} של הרשימה ב־SMS בחודש`,
   limits.devices === null ? "סורקים בלי הגבלה" : `עד ${count(limits.devices, "סורק אחד", "סורקים")} בבית`,
+  limits.lists === null
+    ? "רשימות בלי הגבלה, וכל סורק ממלא רשימה אחרת"
+    : `עד ${count(limits.lists, "רשימה אחת", "רשימות")}, וכל סורק ממלא רשימה אחרת`,
   limits.members === null ? "בלי הגבלה על מספר האנשים בבית" : `עד ${count(limits.members, "אדם אחד", "אנשים")} בבית`,
+  limits.history_days === null
+    ? "כל היסטוריית הסריקות, ותובנות: מה נקנה הכי הרבה ומה כנראה עומד להיגמר"
+    : `היסטוריית סריקות של ${limits.history_days} יום`,
 ];
 
 /**
@@ -27,6 +33,7 @@ export function PlanView({ plan }: { plan: HouseholdPlan | null }) {
       unit: (n) => count(n, "שליחה אחת", "שליחות"),
     },
     { label: "סורקים", used: plan.usage.devices, limit: plan.limits.devices, unit: (n) => count(n, "סורק אחד", "סורקים") },
+    { label: "רשימות פתוחות", used: plan.usage.lists, limit: plan.limits.lists, unit: (n) => count(n, "רשימה אחת", "רשימות") },
     {
       label: "אנשים בבית, כולל הזמנות פתוחות",
       used: plan.usage.members,

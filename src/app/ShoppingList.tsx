@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { ListBar, type ListRow } from "./ListBar";
@@ -379,6 +380,10 @@ export function ShoppingList() {
           </ul>
         </details>
       )}
+
+      <Link href="/history" className="block mt-6 text-sm text-accent py-2">
+        היסטוריה ותובנות ←
+      </Link>
     </section>
   );
 }

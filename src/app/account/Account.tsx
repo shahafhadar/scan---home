@@ -36,6 +36,10 @@ export function Account({ email, phone, recentAuth }: { email: string | null; ph
         המנוי של הבית
       </Link>
 
+      <Link href="/history" className="rounded-xl border py-3 font-medium text-center">
+        היסטוריה ותובנות
+      </Link>
+
       <ExportButton />
 
       <button onClick={() => void signOut("local")} className="rounded-xl border py-3 font-medium">
